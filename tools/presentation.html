@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOIZ Pacer (INC-2411) — Executive Walkthrough Presentation</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --card-bg: #121824;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d29922;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 16px 32px;
+    background: rgba(18, 24, 36, 0.7);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--card-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .brand { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; color: var(--accent); }
+  .controls { font-size: 13px; color: var(--text-dim); }
+  .badge { background: rgba(88, 166, 255, 0.15); color: var(--accent); padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  
+  .slide-container {
+    flex: 1;
+    position: relative;
+    padding: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .slide {
+    display: none;
+    width: 100%;
+    max-width: 1100px;
+    height: 85%;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 48px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+    flex-direction: column;
+    justify-content: space-between;
+    animation: fadeIn 0.3s ease-out;
+  }
+  .slide.active { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  h1 { font-size: 36px; font-weight: 800; margin-bottom: 12px; line-height: 1.2; color: #fff; }
+  h2 { font-size: 28px; font-weight: 700; margin-bottom: 24px; color: var(--accent); }
+  p { font-size: 16px; line-height: 1.6; color: var(--text-dim); margin-bottom: 16px; }
+  
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 16px; }
+  
+  .card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .card h3 { font-size: 17px; margin-bottom: 8px; color: #fff; }
+  .card p { font-size: 14px; margin-bottom: 0; }
+  .card.highlight { border-color: rgba(63, 185, 80, 0.4); background: rgba(63, 185, 80, 0.05); }
+  .card.danger { border-color: rgba(248, 81, 73, 0.4); background: rgba(248, 81, 73, 0.05); }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--card-border); }
+  th { background: rgba(255, 255, 255, 0.04); color: #fff; font-weight: 600; }
+  td.pass { color: var(--green); font-weight: 600; }
+  td.fail { color: var(--red); font-weight: 600; }
+
+  .code {
+    background: #090d16;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 16px;
+    font-family: 'Consolas', 'Fira Code', monospace;
+    font-size: 13px;
+    color: #e6edf3;
+    line-height: 1.5;
+    overflow-x: auto;
+  }
+
+  footer {
+    padding: 16px 32px;
+    background: rgba(18, 24, 36, 0.7);
+    border-top: 1px solid var(--card-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .nav-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #fff;
+    padding: 8px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover { background: var(--accent); color: #000; }
+  .slide-num { font-size: 14px; color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">PREDIXION AI · VOIZ PACER (INC-2411)</div>
+  <div class="badge">Senior Platform Engineering Walkthrough</div>
+  <div class="controls">Press ← / → or click Next to navigate</div>
+</header>
+
+<div class="slide-container">
+
+  <!-- Slide 1: Title -->
+  <div class="slide active">
+    <div>
+      <div class="badge" style="margin-bottom: 20px; display: inline-block;">INC-2411 SEV-1 Post-Mortem & Remediation</div>
+      <h1>VOIZ Campaign Pacer</h1>
+      <p style="font-size: 20px; color: var(--accent); font-weight: 500; margin-bottom: 24px;">
+        High-Concurrency Architecture, Regulatory Invariants & Little's Law Scaling
+      </p>
+      <p style="max-width: 800px; font-size: 16px;">
+        A deep-dive technical presentation covering the root-cause analysis of the 24-Nov production collapse, 
+        mathematical proofs of telephony trunk bounds, atomic state machine design, and production readiness for 500,000 dials/day.
+      </p>
+    </div>
+    <div class="grid-3">
+      <div class="card highlight">
+        <h3>🛡️ Zero Customer Harm</h3>
+        <p>0 duplicate dials, 0 post-PTP calls, 0 out-of-window attempts across all seeds.</p>
+      </div>
+      <div class="card highlight">
+        <h3>⚖️ RBI & DPDP Compliance</h3>
+        <p>Strict 08:00–19:00 IST cutoff with 5s buffer; ap-south-1 Mumbai data residency.</p>
+      </div>
+      <div class="card highlight">
+        <h3>📐 Mathematical Rigor</h3>
+        <p>Little's Law proof (L=λW) disproving naive horizontal CPU autoscaling on fixed trunks.</p>
+      </div>
+    </div>
+    <div style="font-size: 13px; color: var(--text-dim);">Candidate: Navya Rangwani · Senior Platform Engineering Assessment</div>
+  </div>
+
+  <!-- Slide 2: Root Cause Analysis -->
+  <div class="slide">
+    <div>
+      <h2>1. The Production Incident & Root Cause Dissection</h2>
+      <p>INC-2411 on 24-Nov was driven by a cascading compound failure across application coroutines and cloud infrastructure:</p>
+    </div>
+    <div class="grid-2">
+      <div class="card danger">
+        <h3>🚨 Slot Leaks via Unhandled Hangs</h3>
+        <p>2% carrier hangs lasted 3600s. Dispatcher wrapped calls in 600s timeout. When TimeoutError was raised outside vendor blocks, slot release was skipped. All 40 slots permanently leaked by 11:00 AM.</p>
+      </div>
+      <div class="card danger">
+        <h3>🚨 Dual Schedulers & Late Calls</h3>
+        <p>Two schedulers enqueued identical borrowers without deduplication. Compliance check checked <code>hour <= 19</code> and only at enqueue time, allowing delayed queue items to dial at 19:20 and 19:41 IST.</p>
+      </div>
+      <div class="card danger">
+        <h3>🚨 429 Storm & Daily Cap Burn</h3>
+        <p>Attempts incremented <i>before</i> vendor admission. 429s were requeued with an attempt burned. CPU autoscaling scaled tasks 2 → 6, attempting 240 concurrent dials on a 40-channel trunk.</p>
+      </div>
+      <div class="card danger">
+        <h3>🚨 18:00 Scale-In Call Severing</h3>
+        <p>ECS stopTimeout was set to 30s with zero graceful drain handling. During scale-in at 18:00, active 10-minute calls were sent SIGKILL, abruptly dropping 30+ live conversations.</p>
+      </div>
+    </div>
+    <div style="font-size: 13px; color: var(--text-dim);">Conclusion: "Nothing was stuck" was false — all 40 concurrency slots were permanently leaked in memory.</div>
+  </div>
+
+  <!-- Slide 3: Engineering Decisions -->
+  <div class="slide">
+    <div>
+      <h2>2. Engineering Decisions: Why Chosen vs Rejected</h2>
+      <p>Every architectural modification was evaluated against alternative distributed patterns:</p>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Architectural Decision</th>
+          <th>Chosen Solution</th>
+          <th>Rejected Alternative</th>
+          <th>Why Rejected?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Borrower Ownership</b></td>
+          <td class="pass">Optimistic Relational CAS (SQLite/RDS)</td>
+          <td>Redis Redlock / Distributed Lock</td>
+          <td>Introduces 2nd state store; lease expiry causes split-brain race conditions.</td>
+        </tr>
+        <tr>
+          <td><b>Queue Deduplication</b></td>
+          <td class="pass">State-backed atomic row versioning</td>
+          <td>SQS FIFO Deduplication ID</td>
+          <td>SQS 5-minute deduplication window expires while 10-minute calls are active.</td>
+        </tr>
+        <tr>
+          <td><b>Carrier 429 Handling</b></td>
+          <td class="pass">Uncharged 60s Exponential Backoff</td>
+          <td>Immediate in-memory retry loop</td>
+          <td>Floods trunk during rate-limiting window; burns borrower attempt budget unfairly.</td>
+        </tr>
+        <tr>
+          <td><b>Calling Window Cutoff</b></td>
+          <td class="pass">Two-Phase Check + 5s Margin (18:59:55 IST)</td>
+          <td>Enqueue-only clock checking</td>
+          <td>Queue latency causes messages queued at 18:58 to dial past 19:00 IST.</td>
+        </tr>
+        <tr>
+          <td><b>Scale-In Protection</b></td>
+          <td class="pass">ECS Task Protection API + 120s stopTimeout</td>
+          <td>Static long timeout (600s)</td>
+          <td>Uncoordinated scale-in still sends SIGKILL without agent task protection.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Slide 4: Little's Law -->
+  <div class="slide">
+    <div>
+      <h2>3. Mathematical Capacity Proof (Little's Law: L = λW)</h2>
+      <p>Proving why horizontal autoscaling failed and how to genuinely unlock platform capacity:</p>
+    </div>
+    <div class="grid-2">
+      <div class="card highlight">
+        <h3>📐 Mathematical Formulation</h3>
+        <p>• Fixed Trunk Capacity: <b>L = 40 channels</b></p>
+        <p>• Mean Call Duration: <b>W = 113.48 seconds</b></p>
+        <p>• Maximum Theoretical Throughput:</p>
+        <div class="code" style="margin: 10px 0;">λ = L / W = 40 / 113.48s = 0.3526 calls/s<br/>  = 21.15 calls/min = 1,269 calls/hour</div>
+        <p>Autoscaling tasks from 2 to 6 attempts 240 starts, exceeding trunk capacity by 600%.</p>
+      </div>
+      <div class="card">
+        <h3>📊 Empirical Sweep Validation (Seed 53)</h3>
+        <table>
+          <tr><th>Channels / Workers</th><th>Starts</th><th>Vendor 429s</th></tr>
+          <tr><td>20 / 20</td><td>2,899</td><td>0</td></tr>
+          <tr><td>40 / 40</td><td>4,953</td><td>0</td></tr>
+          <tr><td>40 / 80 (Double Workers)</td><td>5,832 (+17.7%)</td><td>0</td></tr>
+          <tr><td>80 / 80 (Double Trunk)</td><td>13,942 (+181%)</td><td>1 (Quota Hit)</td></tr>
+        </table>
+        <p style="margin-top: 10px; font-size: 13px;"><b>Optimization:</b> Reducing ring timeout from 37.5s to 20s reduces mean duration to 105.6s, unlocking <b>+7.5% free throughput</b>.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 5: Empirical Benchmarks -->
+  <div class="slide">
+    <div>
+      <h2>4. Empirical Verification Across Multiple Seeds</h2>
+      <p>Simulating 8,000 synthetic borrowers across complete calling days (07:55 to 20:00 IST):</p>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Scenario & Seed</th>
+          <th>Revision</th>
+          <th>Dials Placed</th>
+          <th>PTP Confirmed</th>
+          <th>Duplicates (&lt;10m)</th>
+          <th>Calls After PTP</th>
+          <th>Calls &gt; 19:00 IST</th>
+          <th>Phone PII</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td rowspan="2"><b>Seed 7</b> (Default)</td>
+          <td>Baseline (Before)</td>
+          <td>1,587</td>
+          <td>165</td>
+          <td class="fail">98</td>
+          <td class="fail">169</td>
+          <td>0 (died early)</td>
+          <td class="fail">4,225</td>
+        </tr>
+        <tr>
+          <td><b>Remediated (After)</b></td>
+          <td><b>6,019</b></td>
+          <td><b>681</b></td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+        </tr>
+        <tr>
+          <td rowspan="2"><b>Seed 19</b> (Stress: 3 Schedulers, 5% Hang)</td>
+          <td>Baseline (Before)</td>
+          <td>1,026</td>
+          <td>103</td>
+          <td class="fail">34</td>
+          <td class="fail">91</td>
+          <td>0 (died early)</td>
+          <td class="fail">2,722</td>
+        </tr>
+        <tr>
+          <td><b>Remediated (After)</b></td>
+          <td><b>4,998</b></td>
+          <td><b>567</b></td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+        </tr>
+        <tr>
+          <td rowspan="2"><b>Seed 7 No-Hang</b> (Zero Hangs Test)</td>
+          <td>Baseline (Before)</td>
+          <td>13,160</td>
+          <td>1,402</td>
+          <td class="fail">4,130</td>
+          <td class="fail">1,341</td>
+          <td class="fail">1,092 (CRITICAL)</td>
+          <td class="fail">29,463</td>
+        </tr>
+        <tr>
+          <td><b>Remediated (After)</b></td>
+          <td><b>5,363</b></td>
+          <td><b>657</b></td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+          <td class="pass">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="font-size: 13px; color: var(--green); margin-top: 16px;">
+      ✔ All replay artifacts cryptographically validated via SHA-256 manifests (<code>tools/replay_evidence.py check</code>).
+    </div>
+  </div>
+
+  <!-- Slide 6: Infrastructure & Operations -->
+  <div class="slide">
+    <div>
+      <h2>5. Hardened Cloud Architecture & Operations</h2>
+      <p>Remediated AWS deployment strictly aligned with RBI and DPDP 2023 regulations:</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>🔒 Cloud Hardening Matrix</h3>
+        <p>• <b>Region:</b> Migrated from <code>us-east-1</code> to <code>ap-south-1</code> (Mumbai).</p>
+        <p>• <b>RDS:</b> Private DB subnets, SG restricted to ECS, KMS CMK encrypted.</p>
+        <p>• <b>SQS Visibility:</b> Raised from 60s to 720s (12 min).</p>
+        <p>• <b>ECS Stop Timeout:</b> 120s stopTimeout + Task Protection API.</p>
+        <p>• <b>Security:</b> Non-root container UID 10001, AWS Secrets Manager.</p>
+      </div>
+      <div class="card">
+        <h3>🚨 CloudWatch Alarms & Sizing</h3>
+        <p>• <b>DemandWithoutStarts:</b> P1 page if eligible queue has 0 starts for 5 min.</p>
+        <p>• <b>Vendor429:</b> P1 page if rate-limiting exceeds 5 in 1 min.</p>
+        <p>• <b>OutsideWindow:</b> P0 immediate page if dial placed &gt; 19:00 IST.</p>
+        <p>• <b>Heartbeat:</b> P1 page if telemetry stops for 3 consecutive periods.</p>
+        <p style="margin-top: 8px;"><b>Cost:</b> $103/mo (1 Lender) → $1,104/mo (50 Lenders / 500k dials).</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 7: Production Resumption -->
+  <div class="slide">
+    <div>
+      <h2>6. Production Restart Checklist & Scaling Roadmap</h2>
+      <p>Executive recommendations and open policy decisions for Lender A:</p>
+    </div>
+    <div class="grid-2">
+      <div class="card highlight">
+        <h3>✅ Conditional Resumption Prerequisites</h3>
+        <p>1. <b>CDR Reconciliation:</b> Clear 124 held review cases via SHA-256 CLI.</p>
+        <p>2. <b>Multi-Task Ingress:</b> Verify shared RDS Postgres mutual exclusion.</p>
+        <p>3. <b>Drain Verification:</b> Test 120s graceful stopTimeout under active load.</p>
+        <p>4. <b>Pager Drill:</b> Verify CloudWatch SNS delivery to on-call phone.</p>
+      </div>
+      <div class="card">
+        <h3>❓ Open Executive Policy Questions</h3>
+        <p>1. <b>Shared Household Numbers:</b> Should daily cap & PTP suppress at Borrower ID or Phone Number level?</p>
+        <p>2. <b>Calls Active at 19:00:</b> Can answered calls finish, or does legal require hard disconnect at 19:00:00?</p>
+        <p>3. <b>Review Escalation SLA:</b> Define 24h SLA for unconfirmed carrier timeout reconciliation.</p>
+      </div>
+    </div>
+    <div style="font-size: 14px; color: var(--accent); margin-top: 20px;">
+      <b>50-Lender Target:</b> Partitioned SQS FIFO, Deficit Round Robin fair queuing, Aurora RLS, Hyderabad (ap-south-2) DR.
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  <button class="nav-btn" onclick="prevSlide()">← Previous</button>
+  <div class="slide-num" id="slideNum">Slide 1 of 7</div>
+  <button class="nav-btn" onclick="nextSlide()">Next →</button>
+</footer>
+
+<script>
+  let currentSlide = 0;
+  const slides = document.querySelectorAll('.slide');
+  const slideNum = document.getElementById('slideNum');
+
+  function showSlide(index) {
+    slides.forEach((s, i) => {
+      s.classList.toggle('active', i === index);
+    });
+    slideNum.textContent = `Slide ${index + 1} of ${slides.length}`;
+  }
+
+  function nextSlide() {
+    currentSlide = (currentSlide + 1) % slides.length;
+    showSlide(currentSlide);
+  }
+
+  function prevSlide() {
+    currentSlide = (currentSlide - 1 + slides.length) % slides.length;
+    showSlide(currentSlide);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+    if (e.key === 'ArrowLeft') prevSlide();
+  });
+</script>
+
+</body>
+</html>

@@ -21,6 +21,11 @@ Resumption of traffic on Lender A's live campaign is gated on four strict operat
 3. **Graceful Drain & Task Protection Drill:** Trigger an artificial ECS deployment in staging to verify that the Task Protection API (`stopTimeout = 120s`) protects 10-minute active calls from SIGKILL severance.
 4. **CloudWatch SNS Notification Verification:** Execute an on-call paging drill confirming delivery to the primary operations pager via the newly configured `voiz-pacer-critical-alarms` SNS topic.
 
+### 🎥 Technical Walkthrough Video & Presentation Materials
+- **Walkthrough Video (1080p MP4, 5m 58s):** [`VOIZ_Pacer_Demo_Walkthrough.mp4`](VOIZ_Pacer_Demo_Walkthrough.mp4) — A complete audiovisual walkthrough covering the root-cause diagnosis, file-by-file code diffs, live terminal invariant audits, and Little's Law scaling proofs.
+- **Executive Presentation Deck (PowerPoint):** [`VOIZ_Pacer_INC-2411_Presentation.pptx`](VOIZ_Pacer_INC-2411_Presentation.pptx) — 16:9 widescreen slides with embedded speaker notes.
+- **Interactive Browser Deck:** [`tools/presentation.html`](tools/presentation.html) — Zero-dependency presentation deck navigable via keyboard arrows in full-screen mode.
+
 ---
 
 ## 2. Key Engineering, Regulatory & Operational Assumptions

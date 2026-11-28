@@ -12,3 +12,5 @@ out/*
 *.tfstate*
 *.tfvars
 .state/
+build_video/
+my_voice/

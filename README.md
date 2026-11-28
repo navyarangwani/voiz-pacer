@@ -13,6 +13,13 @@ This repository contains the complete root-cause analysis (RCA), production code
 
 ---
 
+## 🎥 Technical Demo Video & Presentation Materials
+- **Walkthrough Video (1080p MP4, 5m 58s):** [`VOIZ_Pacer_Demo_Walkthrough.mp4`](VOIZ_Pacer_Demo_Walkthrough.mp4) — Audiovisual walkthrough covering the incident diagnosis, code diffs, live terminal verification, and Little's Law scaling proof.
+- **Executive Presentation Deck (PowerPoint):** [`VOIZ_Pacer_INC-2411_Presentation.pptx`](VOIZ_Pacer_INC-2411_Presentation.pptx) — 16:9 widescreen slides with embedded speaker teleprompter notes.
+- **Interactive Browser Deck:** [`tools/presentation.html`](tools/presentation.html) — Zero-dependency browser presentation deck with keyboard controls (`Space` / `Arrows` / `F11`).
+
+---
+
 ## 📸 Real-Time Operations Terminal Dashboard
 
 The pacer includes a zero-dependency live terminal operations dashboard connecting to the durable store in read-only mode (`?mode=ro`) without locking active dialing workers:
