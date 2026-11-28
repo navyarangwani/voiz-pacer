@@ -26,22 +26,22 @@ The pacer includes a zero-dependency live terminal operations dashboard connecti
 ================================================================================
    PREDIXION AI  ::  VOIZ PACER REAL-TIME OPERATIONS DASHBOARD
 ================================================================================
- Current Time:  2026-11-28 14:18:54 IST   Calling Window: ● ACTIVE (08:00 - 19:00 IST)
+ Current Time:  2026-11-28 14:27:06 IST   Calling Window: ● ACTIVE (08:00 - 19:00 IST)
  Campaign:      LENDER_A                  Campaign State: [RUNNING / PACING]
 ────────────────────────────────────────────────────────────────────────────────
 TELEPHONY TRUNK & CAPACITY (Little's Law Bound: 40 ch / ~1,269 calls/hr)
-  Trunk Channels : [████████████████████░░░░░░░░] 28/40 ( 70%)
-  Trunk Headroom : 12 channels free   |  Unresolved Held Channels: 131
+  Trunk Channels : [████████████████████████] 40/40 (100%)
+  Trunk Headroom :  0 channels free   |  Unresolved Held Channels: 131
   Start Rate Cap : 30 starts/minute       |  Vendor 429 Rejections  :  0
 ────────────────────────────────────────────────────────────────────────────────
 BORROWER BOOK DISTRIBUTION (Total Borrowers: 8,000)
-  • Pending Backlog :  6,906 (86.3%)    • Done / Closed     :    963 (12.0%)
-  • In-Progress Live:     28 ( 0.4%)    • Held for Review   :    131 ( 1.6%)
+  • Pending Backlog :  6,857 (85.7%)    • Done / Closed     :    972 (12.2%)
+  • In-Progress Live:     40 ( 0.5%)    • Held for Review   :    131 ( 1.6%)
 ────────────────────────────────────────────────────────────────────────────────
 TODAY'S OUTCOMES & RECOVERY METRICS
-  • Dials Placed    :  5,125             • Promise to Pay (PTP):    575
-  • Busy Line       :    514             • No Answer Timeout   :  2,304
-  • Carrier Failures:    262             • Local Deferred/Drop :  2,444
+  • Dials Placed    :  5,232             • Promise to Pay (PTP):    581
+  • Busy Line       :    527             • No Answer Timeout   :  2,375
+  • Carrier Failures:    269             • Local Deferred/Drop :  2,484
 ────────────────────────────────────────────────────────────────────────────────
 REGULATORY INVARIANTS & BORROWER SAFETY AUDIT
   [1] No Calls After 19:00 IST     : PASSED (0)  (RBI Fair Practices)
