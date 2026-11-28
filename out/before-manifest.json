@@ -1,0 +1,90 @@
+{
+  "source_sha256": {
+    "pacer/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "pacer/clock.py": "2330029dbc3c7e7975bad28895e41eb4d4c7b4c3c20e068cd24b2ebd2d61ffa5",
+    "pacer/compliance.py": "4a24459e09207e999c25db75dafcfbdf905d72f68f4e9e62993718b5ff710bc6",
+    "pacer/config.py": "f4c877e9b0b43f6dee45cace138fdd5ddfc440405ecef49834e2e1f9cb814adf",
+    "pacer/dispatcher.py": "1ef0cee9a334f84b1b1a550474e756e051a531edd8bb0f1067290fb66c619677",
+    "pacer/logging_utils.py": "0ec1ec6bd7f880a23454c5fdf2a195b6f6f8f2f7ad8c333ecdc977eb4d4b882a",
+    "pacer/main.py": "83cd5703bdc79e673fe03fb84010df91096ab64c6a5a81f907a6ad303537267a",
+    "pacer/retry.py": "5ab97dfd922791bf8ceff337e6ee94f2a71ecac2aaae45b09b7246197d04f751",
+    "pacer/scheduler.py": "ae95db7d2eae48079b405b5f3f9455ccb8bf01f68f4c096144c4719f8439445e",
+    "pacer/slots.py": "a97bf61a45682bc40887e51145930087c1782dee47d43dfe92edc6086df025f1",
+    "pacer/store.py": "9e769fefa4beef83b0ffc02e8f99136cfaf24a9f5ce90776aa0466599614c57d",
+    "pacer/telephony.py": "c1727cf04ed8746a04bbacc8359a22791eb72854326efdc486184e6d66949f28",
+    "sim/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sim/report.py": "6edc52f845ca80e03ff6246b80c0fbb991e6f3a7b8dbe6037f0ebb6d55ed1342",
+    "sim/run_campaign.py": "e86061b9c537ccc7619c36409064a591fc3eae568cd097905241d471c4b90d50"
+  },
+  "python": "3.14.2",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "runs": {
+    "7": {
+      "argv": [
+        "python",
+        "-m",
+        "sim.run_campaign",
+        "--seed",
+        "7",
+        "--log",
+        "<temporary-log>",
+        "--json",
+        "out/before-7.json"
+      ],
+      "file": "before-7.json",
+      "sha256": "ad5c2617baad4aad118662c0e75a25cbfc643419ce7fb4b50548be1596aed00f"
+    },
+    "42": {
+      "argv": [
+        "python",
+        "-m",
+        "sim.run_campaign",
+        "--seed",
+        "42",
+        "--log",
+        "<temporary-log>",
+        "--json",
+        "out/before-42.json"
+      ],
+      "file": "before-42.json",
+      "sha256": "5da92739976aa88454e232d3f86cdb592956ba683813ed3201593d2948e4aca0"
+    },
+    "19-stress": {
+      "argv": [
+        "python",
+        "-m",
+        "sim.run_campaign",
+        "--seed",
+        "19",
+        "--replicas",
+        "3",
+        "--hang-rate",
+        "0.05",
+        "--log",
+        "<temporary-log>",
+        "--json",
+        "out/before-19-stress.json"
+      ],
+      "file": "before-19-stress.json",
+      "sha256": "7fbd1bc05d6663886c0caca123344181012a0f691329c9f79af69976b1c02732"
+    },
+    "7-nohang": {
+      "argv": [
+        "python",
+        "-m",
+        "sim.run_campaign",
+        "--seed",
+        "7",
+        "--hang-rate",
+        "0",
+        "--log",
+        "<temporary-log>",
+        "--json",
+        "out/before-7-nohang.json"
+      ],
+      "file": "before-7-nohang.json",
+      "sha256": "7390872b6d98d01882a15add5d73b5fc061d0bbc99409c11c4d6688afcd76e42"
+    }
+  },
+  "base_commit": null
+}

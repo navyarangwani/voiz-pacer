@@ -115,37 +115,36 @@ margin applies when starting new calls. Reapplying the same evidence reference
 keeps the recorded violation totals stable. An over-cap borrower receives no
 further calls that day, and confirmed PTP remains terminal.
 
-Recovery still validates completeness, lender and day, timezone-aware past
-timestamps, unique vendor call IDs, and definitive outcomes. Regression tests
-for the historical-evidence correction are prepared and await execution.
+Recovery validates completeness, lender and day, timezone-aware past timestamps,
+unique vendor call IDs within the submitted evidence and definitive outcomes.
+Application logs contain aggregate counts and opaque attempt identifiers.
 
-SIGINT and SIGTERM stop intake and allow active calls to finish up to the local
-drain deadline. Forced cancellation retains uncertain submissions. Planned ECS
-scale-in and deployment also require a pre-stop drain and task protection in the
-production integration because the local drain can exceed the platform stop
-deadline. Carrier status reconciliation and cross-task AWS behavior require
-staging verification. Cancelling the supplied in-process mock ends its coroutine,
-so its local channel can be released while its borrower still waits for review.
-Unknown external channels stay held until definitive evidence releases them.
+## Time, health and termination
 
-Application and admin logs contain event codes, attempt IDs, and aggregates.
-The container build copies application code explicitly and excludes local logs,
-environment files, recovery state, and audit artifacts from its build context.
-Previously exported logs still require separate incident handling.
+Borrower due times are normalized to IST on ingestion and when opening a legacy
+store. An offset is required. Existing ambiguous timestamps must be resolved
+from the source system before migration can proceed.
 
-Regression coverage includes competing dispatchers, stale work after PTP,
-database write failures, delayed grants, lender isolation, daily reset, carrier
-rejections, restart recovery, and drain with a nonempty backlog. The latest
-recovery and lifecycle changes await the requested verification run. Earlier in
-implementation, 21 tests passed and one seed-7 replay recorded 9,873 starts,
-zero duplicate/after-PTP/out-of-window/over-cap events, zero 429s and zero phone
-log lines. That earlier replay held 198 unknown calls for review. Those figures
-are evidence for that intermediate revision rather than validation of the final
-working tree.
+Run `python -m pacer.health` inside the running service container to check its
+heartbeat. The default path is `.state/heartbeat`; `PACER_HEARTBEAT_PATH`
+overrides it. The supervisor samples eligible demand and confirmed mock-vendor
+starts every minute and emits CloudWatch Embedded Metric Format JSON on stdout
+or stderr via awslogs. In Terraform, supply `oncall_topic_arn` for an SNS topic
+with a confirmed on-call subscription. Alarm definitions are in `infra/alarms.tf`.
 
-The simulation runs on a real-time clock, so numbers move about ±10% between
-runs. Compare runs on the same machine, and use several seeds before you claim
-a fix works.
+SIGTERM stops intake. Local runs drain up to the call deadline plus five
+seconds. ECS mode obtains task protection from the agent before a claim and
+bounds cohort intake to two minutes. Forced SIGTERM allows 105 seconds for
+workers before cleanup against the 120-second task deadline. External
+uncertainty persists in the attempt ledger; recovery needs access to that
+same durable ledger. Task-local SQLite files are independent across ECS tasks.
+
+The current results and exact replay commands are in `REPORT.md` and the
+three manifests under `out/`. Verify the saved data with
+`python tools/replay_evidence.py check`. Current regressions include an abrupt
+child-process exit after carrier acceptance and a replacement dispatcher
+using a second connection to the shared file. The older audit document is
+historical.
 
 ## Infrastructure
 

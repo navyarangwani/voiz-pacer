@@ -1,4 +1,4 @@
-# VOIZ Pacer: production infrastructure (as deployed on 24-Nov-2026)
+# Remediated AWS reference configuration for the VOIZ assessment.
 # ECS Fargate service + SQS dial queue + RDS Postgres + CloudWatch.
 # The simulator's in-memory asyncio.Queue stands in for the SQS queue below,
 # and the SQLite store stands in for RDS.
@@ -29,7 +29,7 @@ variable "vendor_api_key" {
 
 # ---------------------------------------------------------------- queue
 resource "aws_sqs_queue" "dial_queue" {
-  name                       = "voiz-pacer-dial-queue"
+  name = "voiz-pacer-dial-queue"
   # Set visibility timeout to 720s (12m) to comfortably exceed max call duration (600s/10m).
   # Prevents SQS from redelivering in-flight messages while a call is ongoing.
   visibility_timeout_seconds = 720
@@ -140,6 +140,10 @@ resource "aws_iam_role_policy" "task" {
         "sqs:ChangeMessageVisibility"
       ]
       Resource = aws_sqs_queue.dial_queue.arn
+      }, {
+      Effect   = "Allow"
+      Action   = ["ecs:GetTaskProtection", "ecs:UpdateTaskProtection"]
+      Resource = "${replace(aws_ecs_cluster.voiz.arn, ":cluster/", ":task/")}/*"
     }]
   })
 }
@@ -201,14 +205,15 @@ resource "aws_ecs_task_definition" "pacer" {
   execution_role_arn       = aws_iam_role.execution.arn
 
   container_definitions = jsonencode([{
-    name        = "pacer"
-    image       = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/voiz-pacer:v1.0.0"
-    essential   = true
+    name      = "pacer"
+    image     = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/voiz-pacer:v1.0.0"
+    essential = true
     # Fargate max stop timeout is 120s. Gives draining tasks up to 2m to finish active calls.
     # Long calls (up to 10m) require ECS task protection API / container instance protection.
     stopTimeout = 120
     environment = [
       { name = "MAX_CONCURRENCY", value = "40" },
+      { name = "REQUIRE_TASK_PROTECTION", value = "true" },
       { name = "RUN_SCHEDULER", value = "true" },
       { name = "SQS_QUEUE_URL", value = aws_sqs_queue.dial_queue.url },
     ]
@@ -217,7 +222,7 @@ resource "aws_ecs_task_definition" "pacer" {
       { name = "VENDOR_API_KEY", valueFrom = "${aws_secretsmanager_secret.pacer.arn}:VENDOR_API_KEY::" },
     ]
     healthCheck = {
-      command     = ["CMD-SHELL", "python -c 'import sys; sys.exit(0)' || exit 1"]
+      command     = ["CMD", "python", "-m", "pacer.health"]
       interval    = 30
       timeout     = 5
       retries     = 3
@@ -238,7 +243,7 @@ resource "aws_ecs_service" "pacer" {
   name            = "voiz-pacer"
   cluster         = aws_ecs_cluster.voiz.id
   task_definition = aws_ecs_task_definition.pacer.arn
-  desired_count   = 2 # Fixed 2 replicas for HA (Active-Active)
+  desired_count   = 2 # Production target requires shared state and queue adapters
   launch_type     = "FARGATE"
 
   network_configuration {

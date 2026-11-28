@@ -4,6 +4,7 @@ Runs as N replicas (one per pacer pod) for high availability.
 """
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -30,6 +31,7 @@ class Scheduler:
         self.queue = queue
         self.clock = clock
         self.cfg = cfg
+        self.last_success = None
 
     async def tick(self) -> int:
         self.store.recover_expired(self.cfg.lender_id)
@@ -54,6 +56,7 @@ class Scheduler:
         while not stop.is_set():
             try:
                 await self.tick()
+                self.last_success = time.monotonic()
             except Exception:
                 log.error("scheduler tick failed")
             await self.clock.sleep(self.cfg.scheduler_tick_s)

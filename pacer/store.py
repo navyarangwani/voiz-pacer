@@ -60,6 +60,13 @@ class Borrower:
     attempt_day: str = ""
 
 
+def due_time(value):
+    instant = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if instant.tzinfo is None:
+        raise ValueError("A due time requires an explicit offset")
+    return instant.astimezone(IST).isoformat()
+
+
 class Store:
     def __init__(self, clock, path=":memory:"):
         self.clock = clock
@@ -95,6 +102,13 @@ class Store:
                 for name, declaration in additions.items():
                     if name not in existing:
                         self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+            if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                for row in self.db.execute("SELECT id,next_attempt_at FROM borrowers ORDER BY id"):
+                    canonical = due_time(row["next_attempt_at"])
+                    if canonical != row["next_attempt_at"]:
+                        self.db.execute("UPDATE borrowers SET next_attempt_at=? WHERE id=?",
+                                        (canonical, row["id"]))
+                self.db.execute("PRAGMA user_version=1")
             # Original counters cannot establish which calls the vendor accepted.
             self.db.execute("""UPDATE borrowers SET status='review'
                 WHERE attempt_day='' AND (attempts>0 OR status='in_progress'
@@ -116,7 +130,8 @@ class Store:
         with self.transaction():
             self.db.executemany("""INSERT INTO borrowers
                 (id,lender_id,name,phone,amount_due,next_attempt_at)
-                VALUES (:id,:lender_id,:name,:phone,:amount_due,:next_attempt_at)""", rows)
+                VALUES (:id,:lender_id,:name,:phone,:amount_due,:next_attempt_at)""",
+                (dict(row, next_attempt_at=due_time(row["next_attempt_at"])) for row in rows))
 
     async def get(self, borrower_id):
         await self._rt()
@@ -139,7 +154,7 @@ class Store:
         rows = self.db.execute("""SELECT * FROM borrowers WHERE lender_id=? AND status='pending'
             AND next_attempt_at<=? AND (attempt_day<>? OR attempts<?)
             ORDER BY next_attempt_at,id LIMIT ?""",
-            (lender_id, now.isoformat(), now.astimezone(IST).date().isoformat(), max_attempts, limit))
+            (lender_id, due_time(now), now.astimezone(IST).date().isoformat(), max_attempts, limit))
         return [Borrower(**dict(row)) for row in rows]
 
     async def claim_due_attempt(self, item, cfg):
@@ -150,7 +165,7 @@ class Store:
             row = self.db.execute("SELECT * FROM borrowers WHERE id=?", (item.borrower_id,)).fetchone()
             if (not row or row['lender_id'] != cfg.lender_id or item.lender_id != cfg.lender_id
                     or row['status'] != 'pending' or row['version'] != item.version
-                    or row['next_attempt_at'] > now.isoformat() or self.paused(cfg.lender_id)
+                    or row['next_attempt_at'] > due_time(now) or self.paused(cfg.lender_id)
                     or not can_submit(now, cfg)):
                 return None
             count = row['attempts'] if row['attempt_day'] == day else 0

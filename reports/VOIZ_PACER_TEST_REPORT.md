@@ -1,5 +1,7 @@
 # VOIZ Pacer — Implementation Audit and Validation Report
 
+Historical audit of an earlier revision. The current validation record, replay manifests and shutdown guarantees are in ../REPORT.md.
+
 Update on 28 November 2026. Historical recovery now accepts over-cap and
 out-of-window vendor evidence and records its policy violations. The earlier
 rejection behavior documented in T-018, BUG-002 and BUG-005 was incorrect and
