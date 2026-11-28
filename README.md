@@ -269,7 +269,6 @@ The service publishes atomic CloudWatch Embedded Metric Format (EMF) samples eve
 
 ## ⚡ Quickstart & Verification Commands
 
-![Test Suite and Evidence Verification Execution](assets/test_suite_execution.png)
 
 ### 1. Environment Setup & Tests
 ```bash
