@@ -90,3 +90,18 @@ def test_legacy_violation_preview_and_apply_are_private_and_idempotent(tmp_path)
         for private in ("PRIVATE NAME", "9876543210", "54321", "audit-export-001"):
             assert private not in json.dumps(applied)
     asyncio.run(run())
+
+
+def test_admin_dashboard_renders_without_pii(tmp_path):
+    path = tmp_path / "dash.sqlite"
+    clock, cfg, store, queue, vendor, slots, dispatcher = setup(path)
+    store.db.close()
+    from pacer.dashboard import fetch_telemetry, render_dashboard
+    data = fetch_telemetry(path, cfg.lender_id)
+    text = render_dashboard(data, cfg.lender_id)
+    assert "VOIZ PACER REAL-TIME OPERATIONS DASHBOARD" in text
+    assert "Trunk Channels" in text
+    assert "REGULATORY INVARIANTS" in text
+    for private in ("PRIVATE NAME", "9876543210", "54321"):
+        assert private not in text
+

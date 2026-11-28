@@ -38,7 +38,8 @@ def capture(root, label):
     manifest["base_commit"] = rev.stdout.strip() if rev.returncode == 0 else None
     scenarios = SCENARIOS
     if label == "capacity":
-        scenarios = {str(c): ["--seed", "53", "--concurrency", str(c)] for c in (20, 40, 80)}
+        scenarios = {f"{c}-{w}": ["--seed", "53", "--concurrency", str(c), "--workers", str(w)]
+                     for c, w in ((20, 20), (40, 40), (40, 80), (80, 80))}
     with tempfile.TemporaryDirectory() as temp:
         for case, flags in scenarios.items():
             filename = f"{label}-{case}.json"
@@ -82,7 +83,7 @@ def report(check):
         if digest(path_to_run) != run["sha256"]:
             raise ValueError("Changed capacity artifact")
         result = json.loads(path_to_run.read_text())
-        capacity_rows.append(f"| {count} | {result['dials_placed']} | {result['vendor_429s']} |")
+        capacity_rows.append(f"| {count.replace('-', ' / ')} | {result['dials_placed']} | {result['vendor_429s']} |")
     a, b = "<!-- capacity:start -->", "<!-- capacity:end -->"
     head, section = revised.split(a)
     _, tail = section.split(b)

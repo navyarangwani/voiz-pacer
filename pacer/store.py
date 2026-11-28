@@ -3,6 +3,8 @@
 Transactions contain no awaits. File-backed stores support independent connections
 and restart tests. Unknown submissions remain held until evidence reconciles them.
 """
+import hashlib
+import json
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -67,6 +69,10 @@ def due_time(value):
     return instant.astimezone(IST).isoformat()
 
 
+class EvidenceConflict(ValueError):
+    """An existing evidence reference needs operator review."""
+
+
 class Store:
     def __init__(self, clock, path=":memory:"):
         self.clock = clock
@@ -87,6 +93,7 @@ class Store:
     def _migrate(self):
         self.db.executescript(SCHEMA)
         columns = {
+            "recovery_evidence": {"digest": "TEXT"},
             "borrowers": {"version": "INTEGER NOT NULL DEFAULT 0",
                           "attempt_day": "TEXT NOT NULL DEFAULT ''"},
             "call_attempts": {"state": "TEXT NOT NULL DEFAULT 'legacy'",
@@ -325,7 +332,7 @@ class Store:
                 raise ValueError("Attempt must be unresolved and belong to this lender")
             self._finish(attempt_id, 'cancelled' if outcome == 'not_placed' else outcome,
                          cfg, True, reconciled=True)
-            self.db.execute("INSERT INTO recovery_evidence VALUES (?,?,?,?)",
+            self.db.execute("INSERT INTO recovery_evidence(reference,borrower_id,recorded_at,action) VALUES (?,?,?,?)",
                 (reference, attempt['borrower_id'], self.clock.now().isoformat(), f'attempt:{attempt_id}:{outcome}'))
             return True
 
@@ -347,17 +354,21 @@ class Store:
         if not isinstance(calls, list):
             raise ValueError("Legacy calls must be a list")
         now = self.clock.now()
+        canonical_calls = []
         ids = set()
         out_of_window = 0
         for call in calls:
             started = datetime.fromisoformat(call['started_at'])
             if (started.tzinfo is None or started.astimezone(IST).date().isoformat() != day
                     or started > now or call['outcome'] not in RETRYABLE | TERMINAL
-                    or not call['vendor_call_id'] or call['vendor_call_id'] in ids):
+                    or not isinstance(call['vendor_call_id'], str) or not call['vendor_call_id'] or call['vendor_call_id'] in ids):
                 raise ValueError("Invalid or duplicate vendor call evidence")
             ids.add(call['vendor_call_id'])
+            canonical_calls.append((call['vendor_call_id'], started.astimezone(IST).isoformat(), call['outcome']))
             if not within_calling_window(started, cfg):
                 out_of_window += 1
+        payload = [1, cfg.lender_id, borrower_id, day, sorted(canonical_calls)]
+        digest = hashlib.sha256(json.dumps(payload, separators=(',', ':')).encode()).hexdigest()
         violations = {
             'daily_attempt_cap_exceeded': max(0, len(calls) - cfg.max_attempts_per_day),
             'outside_calling_window': out_of_window,
@@ -368,7 +379,9 @@ class Store:
             recorded = self.db.execute("SELECT * FROM recovery_evidence WHERE reference=?", (reference,)).fetchone()
             if recorded:
                 if recorded['borrower_id'] != borrower_id or recorded['action'] != f'legacy:{day}':
-                    raise ValueError("Evidence reference already used")
+                    raise EvidenceConflict("Evidence reference already used")
+                if recorded["digest"] != digest:
+                    raise EvidenceConflict("Legacy evidence changed or predates digest verification")
                 return False
             b = self.db.execute("SELECT * FROM borrowers WHERE id=? AND lender_id=?",
                                 (borrower_id, cfg.lender_id)).fetchone()
@@ -410,8 +423,8 @@ class Store:
                     VALUES (?,?,?,?,'finished',?,1)""",
                     (borrower_id, number, datetime.fromisoformat(call['started_at']).astimezone(IST).isoformat(),
                      call['outcome'], day))
-            self.db.execute("INSERT INTO recovery_evidence VALUES (?,?,?,?)",
-                            (reference, borrower_id, now.isoformat(), f'legacy:{day}'))
+            self.db.execute("INSERT INTO recovery_evidence(reference,borrower_id,recorded_at,action,digest) VALUES (?,?,?,?,?)",
+                            (reference, borrower_id, now.isoformat(), f'legacy:{day}', digest))
             self.db.executemany("INSERT INTO recovery_violations VALUES (?,?,?)",
                                 [(reference, code, count) for code, count in violations.items() if count])
             return True

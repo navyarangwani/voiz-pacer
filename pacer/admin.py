@@ -13,7 +13,8 @@ import sqlite3
 
 from .clock import IST, SimClock
 from .config import PacerConfig
-from .store import Store
+from .dashboard import fetch_telemetry, render_dashboard
+from .store import EvidenceConflict, Store
 
 
 async def execute(args):
@@ -68,14 +69,20 @@ async def execute(args):
 
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("status", "pause", "resume", "recover", "reconcile"))
+    parser.add_argument("command", choices=("status", "pause", "resume", "recover", "reconcile", "dashboard"))
     parser.add_argument("--store", required=True)
     parser.add_argument("--lender", default="LENDER_A")
     parser.add_argument("--evidence")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    if args.command == "dashboard":
+        data = fetch_telemetry(Path(args.store), args.lender)
+        print(render_dashboard(data, args.lender))
+        return
     try:
         result = asyncio.run(execute(args))
+    except EvidenceConflict:
+        parser.exit(3, "Evidence conflict. Pause the campaign and compare the archived carrier export before resuming.\n")
     except (ValueError, KeyError, TypeError, OSError, sqlite3.Error):
         # Never echo file payloads, SQL parameters, or external exception text.
         parser.exit(2, "Operation failed. Check the store, evidence schema and lender selection.\n")

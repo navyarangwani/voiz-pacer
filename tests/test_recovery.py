@@ -13,7 +13,7 @@ from pacer.dispatcher import Dispatcher
 from pacer.main import run_service
 from pacer.scheduler import QueueItem, Scheduler
 from pacer.slots import SlotPool
-from pacer.store import Store
+from pacer.store import EvidenceConflict, Store
 from pacer.telephony import CallResult
 from test_dispatcher import Clock, Vendor, setup
 
@@ -374,3 +374,67 @@ def test_drain_finishes_active_call_and_leaves_backlog():
         assert queue.qsize() == 10
         assert (await store.get(1)).status == "done"
     asyncio.run(run())
+
+def test_legacy_evidence_reference_conflict_survives_restart(tmp_path):
+    path = tmp_path / "ledger.sqlite"
+    clock, cfg, store, *_ = setup(path)
+    with store.transaction():
+        store.db.execute("UPDATE borrowers SET status='review' WHERE id=1")
+    store.set_paused(cfg.lender_id, True)
+    evidence = dict(reference="export-1", complete=True, lender_id=cfg.lender_id,
+                    borrower_id=1, day=clock.now().date().isoformat(), calls=[])
+    assert store.reconcile_legacy(evidence, cfg)
+    store.db.close()
+    store = Store(clock, path)
+    assert not store.reconcile_legacy(evidence, cfg)
+    evidence["calls"] = [dict(vendor_call_id="a", started_at=clock.now().isoformat(), outcome="ptp")]
+    before = store.snapshot()
+    with pytest.raises(EvidenceConflict):
+        store.reconcile_legacy(evidence, cfg)
+    assert store.snapshot() == before and store.attempts_snapshot() == []
+    with store.transaction():
+        store.db.execute("UPDATE recovery_evidence SET digest=NULL")
+    with pytest.raises(EvidenceConflict):
+        store.reconcile_legacy(dict(evidence, calls=[]), cfg)
+    store.db.close()
+
+
+def test_ptp_scope_for_two_ids_sharing_a_phone():
+    async def run():
+        clock, cfg, store, _, vendor, _, dispatcher = setup()
+        store.seed([dict(store.snapshot()[0], id=3)])
+        await dispatcher.handle(QueueItem(1, clock.now()))
+        clock.at += timedelta(seconds=4)
+        await dispatcher.handle(QueueItem(3, clock.now()))
+        assert vendor.calls == 2
+        assert (await store.get(1)).last_outcome == (await store.get(3)).last_outcome == "ptp"
+    asyncio.run(run())
+
+
+def test_equivalent_legacy_exports_and_operator_conflict(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from datetime import timezone
+
+    path = tmp_path / "legacy.sqlite"
+    clock, cfg, store, *_ = setup(path)
+    with store.transaction():
+        store.db.execute("UPDATE borrowers SET status='review' WHERE id=1")
+    store.set_paused(cfg.lender_id, True)
+    calls = [dict(vendor_call_id=i, started_at=clock.now().isoformat(), outcome="busy")
+             for i in ("first", "second")]
+    evidence = dict(reference="ledger", complete=True, borrower_id=1, day=clock.now().date().isoformat(),
+                    lender_id=cfg.lender_id, kind="legacy", calls=calls)
+    assert store.reconcile_legacy(evidence, cfg)
+    utc = clock.now().astimezone(timezone.utc).isoformat()
+    assert not store.reconcile_legacy(dict(evidence, calls=[dict(c, started_at=utc)
+                                      for c in reversed(calls)]), cfg)
+    store.db.close()
+    calls[0]["outcome"] = "ptp"
+    payload = tmp_path / "evidence.json"
+    payload.write_text(json.dumps(evidence))
+    result = subprocess.run([sys.executable, "-m", "pacer.admin", "reconcile", "--apply",
+                             "--store", str(path), "--evidence", str(payload)],
+                            capture_output=True, text=True)
+    assert result.returncode == 3 and "Evidence conflict" in result.stderr

@@ -27,7 +27,7 @@ The mock has no LLM in its dial path. Its replay shows that the timeout and retr
 
 ## Replay evidence
 
-The revised tree passed 88 pytest cases. Terraform formatting and schema validation passed. The image built and ran without network access during a local smoke test: its probe became healthy, the service emitted its metric envelope, and SIGTERM produced a clean exit. AWS integration and pager delivery remain staging checks.
+The revised tree passed 92 pytest cases. Terraform formatting and schema validation passed. The image built and ran without network access during a local smoke test: its probe became healthy, the service emitted its metric envelope, and SIGTERM produced a clean exit. AWS integration and pager delivery remain staging checks.
 
 Each row uses 8,000 synthetic borrowers and the unchanged vendor and measurement harness. Stress uses three scheduler loops and 5% hangs. No-hang sets the hang rate to zero. “Overcharged borrowers” counts borrowers whose counter exceeded their CDR count. “Review” counts borrowers awaiting evidence. Scheduler replicas in this driver share a queue and dispatcher.
 
@@ -36,13 +36,13 @@ Each row uses 8,000 synthetic borrowers and the unchanged vendor and measurement
 | Scenario | Revision | Starts | PTP | 429 | Duplicates | After PTP | Outside hours | Over cap | Overcharged borrowers | Phone log lines | Review |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 7 | before | 1587 | 165 | 1091 | 98 | 169 | 0 | 148 | 175 | 4225 | 0 |
-| 7 | after | 4779 | 530 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 98 |
+| 7 | after | 6019 | 681 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 124 |
 | 42 | before | 1827 | 189 | 712 | 115 | 147 | 0 | 0 | 175 | 4326 | 0 |
-| 42 | after | 5684 | 682 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 107 |
+| 42 | after | 6047 | 695 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 104 |
 | 19-stress | before | 1026 | 103 | 710 | 34 | 91 | 0 | 0 | 180 | 2722 | 0 |
-| 19-stress | after | 6097 | 665 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 299 |
+| 19-stress | after | 4998 | 567 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 260 |
 | 7-nohang | before | 13160 | 1402 | 3183 | 4130 | 1341 | 1092 | 1321 | 1667 | 29463 | 0 |
-| 7-nohang | after | 4960 | 585 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 7-nohang | after | 5363 | 657 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 <!-- replay:end -->
 
@@ -65,17 +65,22 @@ The line-ending-normalized source SHA-256 manifest, base Git revision when avail
 | OutsideWindow | At least one vendor CDR start outside hours in one minute | Investigate and pause the campaign. |
 | Heartbeat | Three one-minute periods below one, or missing service telemetry | Service supervision or telemetry failed. The container probe also detects stale per-task heartbeats. |
 
-**Scaling and cost.** Keep CPU-driven horizontal scaling off for a fixed trunk. Little’s law with mean non-hung occupancy of 113.475 seconds and 2% hangs held for 600 seconds gives roughly 123.2 seconds average. Forty channels imply about 1,169 starts/hour before overhead; the 30-starts/minute vendor limit is 1,800/hour. Doubling channel capacity alone will encounter the start quota. The concurrency sweep below changes workers along with the hypothetical channel license and measures an entire campaign, including retries and scheduler overhead.
+**Scaling and cost.** Keep CPU-driven horizontal scaling off for a fixed trunk. Little’s law with mean non-hung occupancy of 113.475 seconds and 2% hangs held for 600 seconds gives roughly 123.2 seconds average. Forty channels imply about 1,169 starts/hour before overhead; the 30-starts/minute vendor limit is 1,800/hour. Doubling channel capacity alone will encounter the start quota. For the walkthrough, compare seed 53 at 40 channels / 40 workers and 40 / 80 first. Only the worker count changes. Then compare 40 / 80 with the hypothetical 80 / 80 license. The earlier review measured 4,723, 4,875 and 12,565 starts respectively. Those were single runs on a timing-sensitive simulator. The table below repeats the experiment on this revision. Neither experiment establishes a guaranteed production uplift.
+
+Reducing mean no-answer time from 37.5 to 20 seconds saves 17.5 seconds on that outcome. At 45% of non-hung calls, the mean saving is 7.875 seconds per non-hung call. Mean occupancy falls from 113.475 to 105.6 seconds; ideal channel-limited capacity rises by 113.475 / 105.6 − 1, about 7.5%, before hangs, rate limits and other overhead.
 
 <!-- capacity:start -->
 
 | Channels / workers | Starts | Vendor 429s |
 |---:|---:|---:|
-| 20 | 2986 | 0 |
-| 40 | 4663 | 0 |
-| 80 | 12602 | 0 |
+| 20 / 20 | 2899 | 0 |
+| 40 / 40 | 4953 | 0 |
+| 40 / 80 | 5832 | 0 |
+| 80 / 80 | 13942 | 1 |
 
 <!-- capacity:end -->
+
+At the licensed 40 channels, doubling workers added 382 starts (8.2%) in this run. Holding 80 workers fixed and raising channels from 40 to 80 added 7,536 starts and produced one vendor 429. Retain the rejection in the capacity evidence; investigate rolling start times before sizing a larger trunk.
 
 Retain the original planning estimates of approximately $103/month for one lender and $1,104/month for 50, excluding telephony and taxes. The one-lender model assumes two 0.25-vCPU tasks running 730 hours, small Multi-AZ Postgres with 20 GB, 0.5 million queue requests, 5 GB of logs and one NAT gateway. The target assumes ten 1-vCPU tasks, 2–8 Aurora ACUs, 250 GB, shared Redis, 30 million queue requests, 100 GB of logs and two NAT gateways. Re-price Mumbai compute, storage, I/O, transfer, standby and carrier licenses against measured traffic before budgeting.
 
@@ -85,4 +90,6 @@ In the next two weeks, establish one authoritative production attempt ledger. Re
 
 At 500,000 starts in an eleven-hour window the fleet needs about 758 starts/minute on average. At 123.2 seconds occupancy that implies roughly 1,556 channels before peaks or failover. Next quarter, partition work by lender, use weighted fair scheduling, enforce per-vendor and per-lender budgets, and fence failovers against duplicate submissions. Use tenant-aware keys and Postgres row-level security, Multi-AZ service and database placement, and tested recovery to a second India region. Set RPO/RTO with the lender and rehearse reconciling in-flight calls before activating the standby.
 
-Ask the lender whether the cap covers a person, phone or loan; current code keys it by borrower ID. Confirm whether calls may finish after 19:00, which carrier evidence resolves uncertainty, and how long a borrower may remain under review. Confirm the paging owner and the evidence required to reopen the campaign.
+A same-lender test with two borrower IDs sharing a phone produced two calls four seconds apart even after the first ID returned PTP. Both the daily cap and PTP suppression use the borrower ID. Lender decision before rollout: should a PTP or daily cap suppress calls to other accounts linked to the same person or phone, and how should shared household numbers be handled?
+
+Legacy reconciliation records a SHA-256 digest of the lender, borrower, day and normalized vendor calls. Replaying identical evidence is idempotent. Changed evidence or a reference predating digest storage exits the admin CLI with code 3. Pause intake and compare the original carrier export before approving any correction. The conflict leaves the accepted ledger intact. Confirm whether calls may finish after 19:00, which carrier evidence resolves uncertainty, and how long a borrower may remain under review. Confirm the paging owner and the evidence required to reopen the campaign.
