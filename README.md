@@ -14,9 +14,8 @@ This repository contains the complete root-cause analysis (RCA), production code
 ---
 
 ## 🎥 Technical Demo Video & Presentation Materials
-- **Walkthrough Video (1080p MP4, 5m 58s):** [`VOIZ_Pacer_Demo_Walkthrough.mp4`](VOIZ_Pacer_Demo_Walkthrough.mp4) — Audiovisual walkthrough covering the incident diagnosis, code diffs, live terminal verification, and Little's Law scaling proof.
-- **Executive Presentation Deck (PowerPoint):** [`VOIZ_Pacer_INC-2411_Presentation.pptx`](VOIZ_Pacer_INC-2411_Presentation.pptx) — 16:9 widescreen slides with embedded speaker teleprompter notes.
-- **Interactive Browser Deck:** [`tools/presentation.html`](tools/presentation.html) — Zero-dependency browser presentation deck with keyboard controls (`Space` / `Arrows` / `F11`).
+- **Walkthrough Video (1080p MP4, 5m 58s):** [`VOIZ_Pacer_Demo_Walkthrough.mp4`]([VOIZ_Pacer_Demo_Walkthrough.mp4](https://drive.google.com/file/d/1z4VXup8qsSQzV_sxEu2GYbRDYcbsun4H/view?usp=drive_link)) — Audiovisual walkthrough covering the incident diagnosis, code diffs, live terminal verification, and Little's Law scaling proof.
+
 
 ---
 
