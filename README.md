@@ -17,26 +17,31 @@ This repository contains the complete root-cause analysis (RCA), production code
 
 The pacer includes a zero-dependency live terminal operations dashboard connecting to the durable store in read-only mode (`?mode=ro`) without locking active dialing workers:
 
+![VOIZ Pacer Live Operations Dashboard](assets/dashboard_live.png)
+
+<details>
+<summary>Click to view raw ANSI terminal output</summary>
+
 ```text
 ================================================================================
    PREDIXION AI  ::  VOIZ PACER REAL-TIME OPERATIONS DASHBOARD
 ================================================================================
- Current Time:  2026-11-28 14:03:34 IST   Calling Window: ● ACTIVE (08:00 - 19:00 IST)
+ Current Time:  2026-11-28 14:18:54 IST   Calling Window: ● ACTIVE (08:00 - 19:00 IST)
  Campaign:      LENDER_A                  Campaign State: [RUNNING / PACING]
 ────────────────────────────────────────────────────────────────────────────────
 TELEPHONY TRUNK & CAPACITY (Little's Law Bound: 40 ch / ~1,269 calls/hr)
   Trunk Channels : [████████████████████░░░░░░░░] 28/40 ( 70%)
-  Trunk Headroom : 12 channels free   |  Unresolved Held Channels: 95
+  Trunk Headroom : 12 channels free   |  Unresolved Held Channels: 131
   Start Rate Cap : 30 starts/minute       |  Vendor 429 Rejections  :  0
 ────────────────────────────────────────────────────────────────────────────────
 BORROWER BOOK DISTRIBUTION (Total Borrowers: 8,000)
-  • Pending Backlog :  6,384 (79.8%)    • Done / Closed     :  1,499 (18.7%)
-  • In-Progress Live:     22 ( 0.3%)    • Held for Review   :     95 ( 1.2%)
+  • Pending Backlog :  6,906 (86.3%)    • Done / Closed     :    963 (12.0%)
+  • In-Progress Live:     28 ( 0.4%)    • Held for Review   :    131 ( 1.6%)
 ────────────────────────────────────────────────────────────────────────────────
 TODAY'S OUTCOMES & RECOVERY METRICS
-  • Dials Placed    :  1,594             • Promise to Pay (PTP):    559
-  • Busy Line       :    940             • No Answer Timeout   :      0
-  • Carrier Failures:      0             • Local Deferred/Drop :      0
+  • Dials Placed    :  5,125             • Promise to Pay (PTP):    575
+  • Busy Line       :    514             • No Answer Timeout   :  2,304
+  • Carrier Failures:    262             • Local Deferred/Drop :  2,444
 ────────────────────────────────────────────────────────────────────────────────
 REGULATORY INVARIANTS & BORROWER SAFETY AUDIT
   [1] No Calls After 19:00 IST     : PASSED (0)  (RBI Fair Practices)
@@ -47,6 +52,7 @@ REGULATORY INVARIANTS & BORROWER SAFETY AUDIT
 ================================================================================
 Press Ctrl+C to exit dashboard. Refresh interval: 1.0s. Connect mode: read-only.
 ```
+</details>
 
 ---
 
@@ -262,6 +268,8 @@ The service publishes atomic CloudWatch Embedded Metric Format (EMF) samples eve
 ---
 
 ## ⚡ Quickstart & Verification Commands
+
+![Test Suite and Evidence Verification Execution](assets/test_suite_execution.png)
 
 ### 1. Environment Setup & Tests
 ```bash

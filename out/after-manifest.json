@@ -5,7 +5,7 @@
     "pacer/clock.py": "fa5549f6a823f91059643d9b06c8834261c9994d4bb1d5341c8ec3103dcf3959",
     "pacer/compliance.py": "4eb8e3aba9be3b819ff34f6bd6de6c3fe283eaec5244f8348edf8ce91eb54ef2",
     "pacer/config.py": "7476378eec0a1b70b0dfdb90331894d74ba0a0287a9efc6d4c7dd77c2bdf32b1",
-    "pacer/dashboard.py": "c09cdb03fb8f33e0969856cce14117f08f9a2b50be1a8151d9386639e4ee9d4f",
+    "pacer/dashboard.py": "8f077e240dfb6fdbb6ffb4dd56bc1992bbbc2649d41d402bbaf55e33932f8b25",
     "pacer/dispatcher.py": "ce986d388db19b3d585ca244b379640aad7008f94d227a7d20993fb57fd0c951",
     "pacer/health.py": "2666bf18faf1361c1663e591591fdddaae9727de24b569964801c0ae20e53600",
     "pacer/logging_utils.py": "c8b633f43b7d8ca6a4785856e4d9219bf9b0ac4c4429473743ea286d4cc68e20",

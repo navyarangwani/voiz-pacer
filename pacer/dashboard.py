@@ -116,14 +116,15 @@ def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A") -> dict:
         ).fetchall()
         outcomes = {row["outcome"]: row["cnt"] for row in rows if row["outcome"]}
         data["outcomes"] = outcomes
-        data["starts_today"] = sum(outcomes.values())
+        data["starts_today"] = sum(v for k, v in outcomes.items() if k not in ("cancelled", "not_placed"))
         data["ptp_today"] = outcomes.get("ptp", 0)
 
-        # Compliance / Invariant verification from call_attempts
+        # Compliance / Invariant verification from call_attempts (dials placed)
         calls = cur.execute(
             """SELECT a.borrower_id, a.started_at, a.outcome FROM call_attempts a
                JOIN borrowers b ON b.id = a.borrower_id
-               WHERE b.lender_id=? AND a.day=? ORDER BY a.started_at ASC""",
+               WHERE b.lender_id=? AND a.day=? AND a.outcome NOT IN ('cancelled', 'not_placed')
+               ORDER BY a.started_at ASC""",
             (lender_id, today),
         ).fetchall()
 
