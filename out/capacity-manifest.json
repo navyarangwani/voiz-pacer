@@ -5,16 +5,18 @@
     "pacer/clock.py": "fa5549f6a823f91059643d9b06c8834261c9994d4bb1d5341c8ec3103dcf3959",
     "pacer/compliance.py": "4eb8e3aba9be3b819ff34f6bd6de6c3fe283eaec5244f8348edf8ce91eb54ef2",
     "pacer/config.py": "7476378eec0a1b70b0dfdb90331894d74ba0a0287a9efc6d4c7dd77c2bdf32b1",
-    "pacer/dashboard.py": "8f077e240dfb6fdbb6ffb4dd56bc1992bbbc2649d41d402bbaf55e33932f8b25",
+    "pacer/dashboard.py": "5ba940dc48677acae832e96ed93261fe15f43c1dae00a25136908714ad6f2414",
     "pacer/dispatcher.py": "ce986d388db19b3d585ca244b379640aad7008f94d227a7d20993fb57fd0c951",
+    "pacer/drr_scheduler.py": "69430e5cd959cebb0c1fc9128ba7184e1c26bc3b97509b1b5a45d078e0421f00",
     "pacer/health.py": "2666bf18faf1361c1663e591591fdddaae9727de24b569964801c0ae20e53600",
     "pacer/logging_utils.py": "c8b633f43b7d8ca6a4785856e4d9219bf9b0ac4c4429473743ea286d4cc68e20",
     "pacer/main.py": "5692f8edf5cafce5159151c597625d4c6becdbd1e1e3bd3244c4db2c9ba024b7",
     "pacer/protection.py": "cd603ae106f68daf3e06bece9333624ab16b26fb473f7f7c147c02d240b14954",
+    "pacer/reaper.py": "4ca8b1612687bc5e7c9e03927b53b643a824faf36787679ea212e31968f09e96",
     "pacer/retry.py": "5ab97dfd922791bf8ceff337e6ee94f2a71ecac2aaae45b09b7246197d04f751",
     "pacer/scheduler.py": "7b86553178a5e6139d361a2578e7652d3dae7f916d710624fcee97ebca474943",
     "pacer/slots.py": "f223713c6ca51a462a784ba83e712992943db7f5c6837479218f7e4c82bf56b0",
-    "pacer/store.py": "704c89d49dfc27c33b5616b95c363d06dbfd3a03a163ebd513a6e87ad8f0cd3f",
+    "pacer/store.py": "66e07cf610bd06a0b84fca35503a771ba1eca9d5bfa595561b588142b5d1c41e",
     "pacer/telephony.py": "c1727cf04ed8746a04bbacc8359a22791eb72854326efdc486184e6d66949f28",
     "sim/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "sim/report.py": "6edc52f845ca80e03ff6246b80c0fbb991e6f3a7b8dbe6037f0ebb6d55ed1342",
@@ -40,7 +42,7 @@
         "out/capacity-20-20.json"
       ],
       "file": "capacity-20-20.json",
-      "sha256": "d580848dcdb28e1b2757ef106f7bd4be5298e9b16c3fd2fbd613234f0d174629"
+      "sha256": "208bd3d5a6d3946b111f86ff84780b7022475d66af7e6e259c75b201f9ed977a"
     },
     "40-40": {
       "argv": [
@@ -59,7 +61,7 @@
         "out/capacity-40-40.json"
       ],
       "file": "capacity-40-40.json",
-      "sha256": "b6d3940ec11efe9448af2fd01440809ee96a7a310a46eacd16f74dd5cb224729"
+      "sha256": "1a0c851a17606affb665c03548596822cd84beca0fe2e71effce7f8873a0c95f"
     },
     "40-80": {
       "argv": [
@@ -78,7 +80,7 @@
         "out/capacity-40-80.json"
       ],
       "file": "capacity-40-80.json",
-      "sha256": "9f11e161e1757cc62471467f62e359c3207bb9f97feb55b954e21ea7cd6c2c62"
+      "sha256": "ef35cfd1dd9e4335e0eaf8e2ce874ef37e02e3c6463c8180605fc07e76f2d835"
     },
     "80-80": {
       "argv": [
@@ -97,8 +99,8 @@
         "out/capacity-80-80.json"
       ],
       "file": "capacity-80-80.json",
-      "sha256": "12dd752d7b4e7dd59c6eb6905a99a8a7d2b514f562b755d47478364da84f2ed7"
+      "sha256": "8c1cd3d276b9af74a1865894818e466f493d9e3c0cd8f278d6839ac2647ec207"
     }
   },
-  "base_commit": "1b0e27e5aec3248a6daf530c2a0211072f93f2a1"
+  "base_commit": "f51ca9deb51271784172f0aa4797ca5dac95f24d"
 }
