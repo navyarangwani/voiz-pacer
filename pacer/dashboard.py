@@ -8,6 +8,7 @@ import argparse
 from datetime import datetime, time, timezone
 import os
 from pathlib import Path
+import re
 import sqlite3
 import sys
 import time as _time
@@ -42,34 +43,91 @@ def progress_bar(current: int, total: int, width: int = 24, filled_char="█", e
     return f"[{bar}] {current:2d}/{total:2d} ({pct:3d}%)"
 
 
-def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A") -> dict:
+def scan_log_redaction(log_path: Path | None = None) -> tuple[str, str, str]:
+    """Scan configured log file for unmasked PII (Indian phone numbers).
+    
+    Returns (status, display_string, color).
+    """
+    if log_path is None:
+        env_path = os.getenv("LOG_PATH")
+        log_path = Path(env_path) if env_path else Path("logs/pacer.log")
+    
+    if not log_path.exists():
+        return ("UNMEASURED", "UNMEASURED (Log stream not found)", YELLOW)
+    
+    try:
+        with open(log_path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            seek_pos = max(0, size - 131072)
+            f.seek(seek_pos)
+            content = f.read().decode("utf-8", errors="ignore")
+        
+        # Phone pattern: E.164 +91 or 10-digit Indian mobile starting with 6-9
+        pattern = re.compile(r"(?:\+91[\-\s]?)?[6-9]\d{9}\b")
+        matches = pattern.findall(content)
+        if matches:
+            return ("BREACH", f"BREACH ({len(matches)} unmasked)", RED)
+        return ("PASSED", "PASSED (0)", GREEN)
+    except Exception as e:
+        return ("UNAVAILABLE", f"UNAVAILABLE ({e})", YELLOW)
+
+
+def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A", now: datetime | None = None) -> dict:
+    now_dt = now or datetime.now(IST)
+    observed_at = now_dt.strftime("%Y-%m-%d %H:%M:%S IST")
     data = {
         "connected": False,
+        "schema_valid": False,
+        "observed_at": observed_at,
         "paused": False,
         "status_counts": {},
         "channel_held": 0,
         "capacity": 40,
         "rate_limit": 30,
         "starts_today": 0,
+        "in_flight": 0,
         "ptp_today": 0,
         "outcomes": {},
         "unresolved_review": 0,
+        "unresolved_held_channels": 0,
         "violations": {},
         "dup_calls": 0,
         "out_of_window": 0,
         "after_ptp": 0,
         "over_cap": 0,
+        "invariants": {
+            "window": ("UNAVAILABLE", "UNAVAILABLE (No database connection)", YELLOW),
+            "duplicate": ("UNAVAILABLE", "UNAVAILABLE (No database connection)", YELLOW),
+            "ptp": ("UNAVAILABLE", "UNAVAILABLE (No database connection)", YELLOW),
+            "cap": ("UNAVAILABLE", "UNAVAILABLE (No database connection)", YELLOW),
+            "redaction": scan_log_redaction(),
+        }
     }
     if not db_path.exists():
         return data
 
+    conn = None
     try:
         # Read-only URI connection prevents taking locks against active workers
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=1.0)
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
-        data["connected"] = True
+
+        # Pre-flight schema validation: check required tables
+        required_tables = {"borrowers", "call_attempts", "campaigns", "trunks"}
+        existing_tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if not required_tables.issubset(existing_tables):
+            missing = required_tables - existing_tables
+            data["invariants"] = {
+                k: ("UNAVAILABLE", f"UNAVAILABLE (Missing table: {next(iter(missing))})", YELLOW)
+                for k in data["invariants"]
+            }
+            data["invariants"]["redaction"] = scan_log_redaction()
+            return data
+
+        data["schema_valid"] = True
 
         # Campaign status
         r = cur.execute("SELECT paused FROM campaigns WHERE lender_id=?", (lender_id,)).fetchone()
@@ -106,8 +164,17 @@ def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A") -> dict:
         ).fetchone()
         data["unresolved_review"] = r[0] if r else 0
 
+        # Unresolved held channels
+        r_held = cur.execute(
+            """SELECT count(*) FROM call_attempts a
+               JOIN borrowers b ON b.id = a.borrower_id
+               WHERE b.lender_id=? AND a.state='unknown' AND a.channel_held=1""",
+            (lender_id,),
+        ).fetchone()
+        data["unresolved_held_channels"] = r_held[0] if r_held else 0
+
         # Attempts today
-        today = datetime.now(IST).date().isoformat()
+        today = now_dt.date().isoformat()
         rows = cur.execute(
             """SELECT outcome, count(*) AS cnt FROM call_attempts a
                JOIN borrowers b ON b.id = a.borrower_id
@@ -116,14 +183,27 @@ def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A") -> dict:
         ).fetchall()
         outcomes = {row["outcome"]: row["cnt"] for row in rows if row["outcome"]}
         data["outcomes"] = outcomes
-        data["starts_today"] = sum(v for k, v in outcomes.items() if k not in ("cancelled", "not_placed"))
+
+        # Confirmed starts: strictly RETRYABLE | TERMINAL
+        # Decouples vendor 429 rejections and unknown outcomes from starts_today
+        CONFIRMED_OUTCOMES = {"busy", "no_answer", "failed", "ptp", "refused"}
+        data["starts_today"] = sum(v for k, v in outcomes.items() if k in CONFIRMED_OUTCOMES)
         data["ptp_today"] = outcomes.get("ptp", 0)
+
+        # In-flight active calls
+        r_flight = cur.execute(
+            """SELECT count(*) FROM call_attempts a
+               JOIN borrowers b ON b.id = a.borrower_id
+               WHERE b.lender_id=? AND a.day=? AND a.state='submitting' AND a.ended_at IS NULL""",
+            (lender_id, today),
+        ).fetchone()
+        data["in_flight"] = r_flight[0] if r_flight else 0
 
         # Compliance / Invariant verification from call_attempts (dials placed)
         calls = cur.execute(
             """SELECT a.borrower_id, a.started_at, a.outcome FROM call_attempts a
                JOIN borrowers b ON b.id = a.borrower_id
-               WHERE b.lender_id=? AND a.day=? AND a.outcome NOT IN ('cancelled', 'not_placed')
+               WHERE b.lender_id=? AND a.day=? AND a.outcome IN ('busy', 'no_answer', 'failed', 'ptp', 'refused')
                ORDER BY a.started_at ASC""",
             (lender_id, today),
         ).fetchall()
@@ -151,14 +231,49 @@ def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A") -> dict:
             if len(bcalls) > 3:
                 data["over_cap"] += 1
 
-        conn.close()
-    except Exception:
-        pass
+        # All queries succeeded: mark connected and set verified invariant statuses
+        data["connected"] = True
+        data["invariants"]["window"] = (
+            "PASSED" if data["out_of_window"] == 0 else "BREACH",
+            "PASSED (0)" if data["out_of_window"] == 0 else f"BREACH ({data['out_of_window']})",
+            GREEN if data["out_of_window"] == 0 else RED,
+        )
+        data["invariants"]["duplicate"] = (
+            "PASSED" if data["dup_calls"] == 0 else "BREACH",
+            "PASSED (0)" if data["dup_calls"] == 0 else f"BREACH ({data['dup_calls']})",
+            GREEN if data["dup_calls"] == 0 else RED,
+        )
+        data["invariants"]["ptp"] = (
+            "PASSED" if data["after_ptp"] == 0 else "BREACH",
+            "PASSED (0)" if data["after_ptp"] == 0 else f"BREACH ({data['after_ptp']})",
+            GREEN if data["after_ptp"] == 0 else RED,
+        )
+        data["invariants"]["cap"] = (
+            "PASSED" if data["over_cap"] == 0 else "BREACH",
+            "PASSED (0)" if data["over_cap"] == 0 else f"BREACH ({data['over_cap']})",
+            GREEN if data["over_cap"] == 0 else RED,
+        )
+        data["invariants"]["redaction"] = scan_log_redaction()
+
+    except Exception as e:
+        data["connected"] = False
+        data["error"] = str(e)
+        data["invariants"] = {
+            k: ("UNAVAILABLE", f"UNAVAILABLE ({e})", YELLOW)
+            for k in data["invariants"]
+        }
+        data["invariants"]["redaction"] = scan_log_redaction()
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
     return data
 
 
-def render_dashboard(data: dict, lender_id: str = "LENDER_A") -> str:
-    now_ist = datetime.now(IST)
+def render_dashboard(data: dict, lender_id: str = "LENDER_A", now: datetime | None = None) -> str:
+    now_ist = now or datetime.now(IST)
     now_str = now_ist.strftime("%Y-%m-%d %H:%M:%S IST")
     time_only = now_ist.time()
 
@@ -171,8 +286,8 @@ def render_dashboard(data: dict, lender_id: str = "LENDER_A") -> str:
     )
 
     # Campaign status badge
-    if not data["connected"]:
-        status_badge = f"{YELLOW}{BOLD}[OFFLINE / STANDBY]{RESET}"
+    if not data["connected"] or not data.get("schema_valid"):
+        status_badge = f"{YELLOW}{BOLD}[DATABASE UNAVAILABLE / UNMIGRATED]{RESET}"
     elif data["paused"]:
         status_badge = f"{YELLOW}{BOLD}[PAUSED BY OPERATOR]{RESET}"
     else:
@@ -212,7 +327,7 @@ def render_dashboard(data: dict, lender_id: str = "LENDER_A") -> str:
         f"{DIM}────────────────────────────────────────────────────────────────────────────────{RESET}",
         f"{BOLD}{WHITE}TELEPHONY TRUNK & CAPACITY (Little's Law Bound: 40 ch / ~1,269 calls/hr){RESET}",
         f"  Trunk Channels : {progress_bar(channels_in_use, capacity, width=28, color=CYAN)}",
-        f"  Trunk Headroom : {capacity - channels_in_use:2d} channels free   |  Unresolved Held Channels: {data['unresolved_review']:2d}",
+        f"  Trunk Headroom : {capacity - channels_in_use:2d} channels free   |  Unresolved Held: {data.get('unresolved_held_channels', 0):2d} (Review: {data['unresolved_review']:2d})",
         f"  Start Rate Cap : {rate_limit:2d} starts/minute       |  Vendor 429 Rejections  : {rate_limited:2d}",
         f"{DIM}────────────────────────────────────────────────────────────────────────────────{RESET}",
         f"{BOLD}{WHITE}BORROWER BOOK DISTRIBUTION (Total Borrowers: {total_borrowers:,}){RESET}",
@@ -220,16 +335,16 @@ def render_dashboard(data: dict, lender_id: str = "LENDER_A") -> str:
         f"  • In-Progress Live: {in_progress:>6,d} ({in_progress/max(total_borrowers,1)*100:4.1f}%)    • Held for Review   : {review:>6,d} ({review/max(total_borrowers,1)*100:4.1f}%)",
         f"{DIM}────────────────────────────────────────────────────────────────────────────────{RESET}",
         f"{BOLD}{WHITE}TODAY'S OUTCOMES & RECOVERY METRICS{RESET}",
-        f"  • Dials Placed    : {data['starts_today']:>6,d}             • Promise to Pay (PTP): {BOLD}{GREEN}{ptp:>6,d}{RESET}",
+        f"  • Dials Placed    : {data['starts_today']:>6,d} (In-Flight: {data.get('in_flight', 0)}) • Promise to Pay (PTP): {BOLD}{GREEN}{ptp:>6,d}{RESET}",
         f"  • Busy Line       : {busy:>6,d}             • No Answer Timeout   : {no_ans:>6,d}",
         f"  • Carrier Failures: {failed:>6,d}             • Local Deferred/Drop : {cancelled:>6,d}",
         f"{DIM}────────────────────────────────────────────────────────────────────────────────{RESET}",
         f"{BOLD}{WHITE}REGULATORY INVARIANTS & BORROWER SAFETY AUDIT{RESET}",
-        f"  [1] No Calls After 19:00 IST     : {w_color}{'PASSED (0)' if data['out_of_window'] == 0 else f'BREACH ({data['out_of_window']})'}{RESET}  (RBI Fair Practices)",
-        f"  [2] No Duplicate Dials (< 10m)   : {dup_color}{'PASSED (0)' if data['dup_calls'] == 0 else f'BREACH ({data['dup_calls']})'}{RESET}  (Anti-Harassment)",
-        f"  [3] No Calls After Confirmed PTP : {ptp_color}{'PASSED (0)' if data['after_ptp'] == 0 else f'BREACH ({data['after_ptp']})'}{RESET}  (Terminal Invariant)",
-        f"  [4] Daily Attempt Cap (<= 3)     : {cap_color}{'PASSED (0)' if data['over_cap'] == 0 else f'BREACH ({data['over_cap']})'}{RESET}  (Daily Budget Policy)",
-        f"  [5] Log Redaction (Zero PII)     : {GREEN}PASSED (0){RESET}            (DPDP Act 2023)",
+        f"  [1] No Calls After 19:00 IST     : {data['invariants']['window'][2]}{data['invariants']['window'][1]}{RESET}  (RBI Fair Practices)",
+        f"  [2] No Duplicate Dials (< 10m)   : {data['invariants']['duplicate'][2]}{data['invariants']['duplicate'][1]}{RESET}  (Anti-Harassment)",
+        f"  [3] No Calls After Confirmed PTP : {data['invariants']['ptp'][2]}{data['invariants']['ptp'][1]}{RESET}  (Terminal Invariant)",
+        f"  [4] Daily Attempt Cap (<= 3)     : {data['invariants']['cap'][2]}{data['invariants']['cap'][1]}{RESET}  (Daily Budget Policy)",
+        f"  [5] Log Redaction (Zero PII)     : {data['invariants']['redaction'][2]}{data['invariants']['redaction'][1]}{RESET}  (DPDP Act 2023)",
         f"{BOLD}{BLUE}================================================================================{RESET}",
         f"{DIM}Press Ctrl+C to exit dashboard. Refresh interval: 1.0s. Connect mode: read-only.{RESET}",
     ]
