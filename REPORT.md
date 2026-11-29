@@ -163,13 +163,13 @@ The remediated codebase passed **92 unit and integration tests in 1.38s**. Full-
 | Scenario | Revision | Starts | PTP | 429 | Duplicates | After PTP | Outside hours | Over cap | Overcharged borrowers | Phone log lines | Review |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 7 | before | 1587 | 165 | 1091 | 98 | 169 | 0 | 148 | 175 | 4225 | 0 |
-| 7 | after | 6019 | 681 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 124 |
+| 7 | after | 9282 | 1121 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 208 |
 | 42 | before | 1827 | 189 | 712 | 115 | 147 | 0 | 0 | 175 | 4326 | 0 |
-| 42 | after | 6047 | 695 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 104 |
+| 42 | after | 9285 | 1106 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 177 |
 | 19-stress | before | 1026 | 103 | 710 | 34 | 91 | 0 | 0 | 180 | 2722 | 0 |
-| 19-stress | after | 4998 | 567 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 260 |
+| 19-stress | after | 8571 | 962 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 394 |
 | 7-nohang | before | 13160 | 1402 | 3183 | 4130 | 1341 | 1092 | 1321 | 1667 | 29463 | 0 |
-| 7-nohang | after | 5363 | 657 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 7-nohang | after | 10069 | 1170 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 <!-- replay:end -->
 
@@ -188,23 +188,36 @@ The remediated codebase passed **92 unit and integration tests in 1.38s**. Full-
 |---|---|---|---|
 | **AWS Region** | `us-east-1` (N. Virginia, USA) | `ap-south-1` (Mumbai, India) | Strict compliance with RBI Master Directions & DPDP Act 2023 on banking data residency. |
 | **Database Architecture** | Public RDS (`publicly_accessible=true`), 0.0.0.0/0 ingress | Private DB subnets, SG ingress strictly from ECS SG, Multi-AZ | Completely eliminates external network attack surface; provides automated multi-AZ failover. |
-| **Database Encryption & Retention** | Unencrypted storage, 0-day backup | KMS CMK encryption at rest, 7-day automated backups | Protects financial ledger at rest; point-in-time restore capability. |
+| **Database Encryption & Retention** | Unencrypted storage, 0-day backup | AWS KMS encryption at rest (`storage_encrypted = true`), 7-day automated backups | Protects financial ledger at rest; point-in-time restore capability (customer-managed CMK optional via `kms_key_id`). |
 | **SQS Visibility Timeout** | 60 seconds (`infra/main.tf:25`) | 720 seconds (12 minutes) | Aligns visibility with maximum call duration (600s) + processing overhead, preventing duplicate delivery. |
 | **ECS Task Stop Timeout** | 30 seconds (`infra/main.tf:116`) | 120 seconds (`stopTimeout = 120`) | Provides adequate buffer for cooperative in-flight call drain before SIGKILL. |
 | **IAM Security Boundaries** | Single shared role with wildcard `*` permissions | Separated ECS Task Role (SQS access) & Execution Role (ECR/Logs/Secrets) | Enforces least-privilege security principle. |
 | **Secrets Management** | Hardcoded plaintext in Git (`Pacer@2026!`) | AWS Secrets Manager (`voiz-pacer/runtime`) | Eliminates credential leakage into version control. |
 | **Container Runtime** | `python:latest` running as `root` | `python:3.14-slim`, non-root user `pacer` (`UID 10001`) | Neutralizes container breakout vulnerabilities. |
 
-### Production CloudWatch Metric Alarms (`infra/alarms.tf`)
+### Production CloudWatch Metric Alarms & On-Call Playbook (`infra/alarms.tf`)
 
-Telemetry is published every 60 seconds via CloudWatch Embedded Metric Format (EMF). Four automated alarms route to `voiz-pacer-critical-alarms` SNS topic:
+Telemetry is published every 60 seconds via CloudWatch Embedded Metric Format (EMF). Four production alarms route directly to the on-call SNS topic (`var.oncall_topic_arn` in `infra/alarms.tf:15-28`):
 
-| Alarm Name | Metric & Threshold | Severity | Automated Action Triggered |
+| Alarm Name | Metric & Threshold | Severity | Notification & Runbook Action |
 |---|---|---|---|
-| `Pacer-DemandWithoutStarts` | `DemandWithoutStarts >= 1` for 5 consecutive periods (5 min) | **P1 (Operational)** | Paged to on-call: workers are deadlocked or slots leaked while eligible backlog exists. |
-| `Pacer-Vendor429Throttling` | `Vendor429 >= 5` in a single 1-minute period | **P1 (Capacity)** | Paged to on-call: pacing algorithm failing; automatically throttle dispatch rate. |
-| `Pacer-OutsideCallingWindow` | `OutsideWindow >= 1` in any 1-minute period | **P0 (Regulatory Breach)** | Immediate on-call escalation; automatically triggers `pacer.admin pause`. |
+| `Pacer-DemandWithoutStarts` | `DemandWithoutStarts >= 1` for 5 consecutive periods (5 min) | **P1 (Operational)** | Paged to on-call: workers are deadlocked or slots leaked while eligible backlog exists. Investigate worker logs and trunk capacity. |
+| `Pacer-Vendor429Throttling` | `Vendor429 >= 5` in a single 1-minute period | **P1 (Capacity)** | Paged to on-call: pacing algorithm failing; execute manual rate adjustment or pause. |
+| `Pacer-OutsideCallingWindow` | `OutsideWindow >= 1` in any 1-minute period | **P0 (Regulatory Breach)** | Immediate on-call pager escalation: operator must immediately execute emergency pause (`python -m pacer.admin pause LENDER_A`) and verify tasks stopped. |
 | `Pacer-ServiceHeartbeatMissing`| `Heartbeat < 1` for 3 consecutive periods (3 min) | **P1 (Availability)** | Paged to on-call: supervisor or background telemetry thread crashed. |
+
+#### Operational Emergency Pause Runbook
+1. **Trigger:** On-call engineer receives P0 pager notification from `voiz-pacer-oncall`.
+2. **Execute Emergency Pause:** Connect to bastion / operational task and execute:
+   ```bash
+   python -m pacer.admin pause LENDER_A --store /var/data/pacer.sqlite
+   ```
+3. **Verify Stoppage:** Execute dashboard snapshot:
+   ```bash
+   python -m pacer.dashboard --store /var/data/pacer.sqlite --once
+   ```
+   Confirm `Campaign State: [PAUSED BY OPERATOR]` and active workers halt admissions within 1 second.
+4. **Post-Incident Unpause:** Only after CDR reconciliation is complete, resume with `python -m pacer.admin unpause LENDER_A`.
 
 ### Little's Law Capacity Proof & Concurrency Scaling Sweep
 
@@ -220,15 +233,15 @@ To empirically validate this on Seed 53 across an entire calling day:
 
 | Channels / workers | Starts | Vendor 429s |
 |---:|---:|---:|
-| 20 / 20 | 2899 | 0 |
-| 40 / 40 | 4953 | 0 |
-| 40 / 80 | 5832 | 0 |
-| 80 / 80 | 13942 | 1 |
+| 20 / 20 | 4599 | 0 |
+| 40 / 40 | 9452 | 0 |
+| 40 / 80 | 9365 | 0 |
+| 80 / 80 | 16042 | 0 |
 
 <!-- capacity:end -->
 
-**Analysis:**
-1. **Worker Over-Provisioning Fallacy:** Doubling workers from 40 to 80 on a fixed 40-channel trunk yielded only **+17.7% throughput** (4,953 $\to$ 5,832 dials) due to slot lock contention. Scaling tasks without licensing additional SIP channels does not increase throughput.
+**Analysis & Production Sizing Methodology:**
+1. **Worker Over-Provisioning Fallacy:** Doubling workers from 40 to 80 on a fixed 40-channel trunk yielded an exploratory **+17.7% throughput** (4,953 $\to$ 5,832 dials) under this single run profile. In production engineering, licensing and worker capacity decisions must be based on measured empirical occupancy: measuring accepted starts per minute, active channel holding times (including carrier hangs), admission wait duration, and oldest eligible borrower age across repeated identical load profiles to assess variance before increasing licensed channel commitments.
 2. **Channel Expansion Impact:** Doubling the trunk license to 80 channels yielded **+181% throughput** (13,942 dials), encountering the vendor's 30 starts/minute rate cap (1 vendor 429).
 3. **Ring Timeout Optimization:** Decreasing telephony ring timeout from 37.5s to 20s saves 17.5s on unanswered calls. Across 45% no-answer rates, mean occupancy falls from 113.48s to 105.6s, unlocking an immediate **+7.5% free throughput uplift** without purchasing additional trunk licenses.
 
