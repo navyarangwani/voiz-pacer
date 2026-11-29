@@ -1,0 +1,53 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    name: Deploy Interactive Deck to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Build Static Site
+        run: |
+          mkdir -p _site/assets
+          # Deploy the interactive presentation deck as root index.html
+          cp tools/presentation.html _site/index.html
+          # Copy assets including screenshots and slide images
+          cp -r assets/* _site/assets/
+          # Include downloadable PowerPoint presentation deck
+          if [ -f "VOIZ_Pacer_INC-2411_Presentation.pptx" ]; then
+            cp VOIZ_Pacer_INC-2411_Presentation.pptx _site/
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+        continue-on-error: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
