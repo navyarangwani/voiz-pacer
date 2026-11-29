@@ -186,7 +186,7 @@ def fetch_telemetry(db_path: Path, lender_id: str = "LENDER_A", now: datetime | 
 
         # Confirmed starts: strictly RETRYABLE | TERMINAL
         # Decouples vendor 429 rejections and unknown outcomes from starts_today
-        CONFIRMED_OUTCOMES = {"busy", "no_answer", "failed", "ptp", "refused"}
+        CONFIRMED_OUTCOMES = {"busy", "no_answer", "failed", "ptp", "refused", "callback"}
         data["starts_today"] = sum(v for k, v in outcomes.items() if k in CONFIRMED_OUTCOMES)
         data["ptp_today"] = outcomes.get("ptp", 0)
 

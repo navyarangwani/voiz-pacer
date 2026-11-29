@@ -105,3 +105,21 @@ def test_dashboard_confirmed_starts_isolates_429_rejections(tmp_path):
     assert data["starts_today"] == 1
     assert data["outcomes"].get("rate_limited") == 1
     assert data["outcomes"].get("busy") == 1
+
+
+def test_dashboard_confirmed_starts_includes_callback(tmp_path):
+    db_path = tmp_path / "pacer.sqlite"
+    clock, cfg, store, *_ = setup(db_path)
+    today = clock.now().date().isoformat()
+    now_iso = clock.now().isoformat()
+
+    with store.transaction():
+        store.db.execute("""INSERT INTO call_attempts(borrower_id, attempt_no, started_at, outcome, state, day, charged)
+                            VALUES (1, 1, ?, 'callback', 'finished', ?, 1)""", (now_iso, today))
+
+    store.db.close()
+
+    data = fetch_telemetry(db_path, lender_id="LENDER_A", now=clock.now())
+    assert data["starts_today"] == 1
+    assert data["outcomes"].get("callback") == 1
+

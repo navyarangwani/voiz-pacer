@@ -22,12 +22,16 @@
 
 2. **Execute Campaign Pause via Admin Tool:**
    ```bash
-   python -m pacer.admin pause LENDER_A --store /var/data/pacer.sqlite
+   python -m pacer.admin pause --store /var/data/pacer.sqlite --lender LENDER_A --apply
    ```
-   *Note: In multi-tenant environments, omit the lender ID or repeat for all affected lender codes.*
+   *Note: In multi-tenant environments, specify `--lender <ID>` for each affected lender. The `--apply` flag commits the transactional pause state; omitting it executes a safe in-memory dry-run.*
 
-3. **Verify Stoppage Across All Pacer Tasks:**
-   Query the read-only operational dashboard:
+3. **Verify Pause State via Admin & Dashboard:**
+   Query the store status directly:
+   ```bash
+   python -m pacer.admin status --store /var/data/pacer.sqlite --lender LENDER_A
+   ```
+   Confirm `"paused": true` in the JSON output. Then query the operational dashboard:
    ```bash
    python -m pacer.dashboard --store /var/data/pacer.sqlite --once
    ```
@@ -69,11 +73,16 @@
 Before resuming any campaign from pause:
 1. Ensure the calling window is active (between 08:00 IST and 18:59:55 IST).
 2. Confirm zero unresolved compliance alerts on the dashboard.
-3. Execute unpause:
+3. Execute resume:
    ```bash
-   python -m pacer.admin unpause LENDER_A --store /var/data/pacer.sqlite
+   python -m pacer.admin resume --store /var/data/pacer.sqlite --lender LENDER_A --apply
    ```
-4. Monitor dashboard for 5 minutes:
+4. Confirm campaign active:
+   ```bash
+   python -m pacer.admin status --store /var/data/pacer.sqlite --lender LENDER_A
+   ```
+   Confirm `"paused": false` in the output.
+5. Monitor dashboard for 5 minutes:
    ```bash
    python -m pacer.dashboard --store /var/data/pacer.sqlite
    ```

@@ -490,3 +490,45 @@ def test_reconcile_legacy_multi_day_with_prior_ptp_and_idempotency(tmp_path):
         store.reconcile_legacy(conflicting, cfg)
 
     store.db.close()
+
+
+def test_reconcile_legacy_multi_day_covered_day_zero_carrier_calls(tmp_path):
+    path = tmp_path / "zero_calls.sqlite"
+    clock, cfg, store, *_ = setup(path)
+    now = clock.now()
+    yesterday = now - timedelta(days=1)
+    
+    # Simulate legacy borrower with attempts on day 1 (yesterday) and day 2 (today) in local DB
+    with store.transaction():
+        store.db.execute("UPDATE borrowers SET status='review', attempts=2 WHERE id=1")
+        store.db.execute("INSERT INTO call_attempts(borrower_id, attempt_no, started_at, state) VALUES (1, 1, ?, 'legacy')",
+                         (yesterday.isoformat(),))
+        store.db.execute("INSERT INTO call_attempts(borrower_id, attempt_no, started_at, state) VALUES (1, 2, ?, 'legacy')",
+                         (now.isoformat(),))
+    
+    store.set_paused(cfg.lender_id, True)
+
+    # Carrier evidence ledger explicitly covers both yesterday and today in 'days',
+    # but has ZERO calls for yesterday (e.g. proof that call on day 1 never hit carrier)
+    calls = [
+        dict(vendor_call_id="call-today-001", started_at=now.isoformat(), outcome="busy"),
+    ]
+    evidence = dict(
+        reference="carrier-zero-calls-day1",
+        borrower_id=1,
+        complete=True,
+        lender_id=cfg.lender_id,
+        days=[yesterday.date().isoformat(), now.date().isoformat()],
+        calls=calls,
+    )
+
+    # Must succeed without rejecting the covered date that had zero carrier calls
+    assert store.reconcile_legacy(evidence, cfg) is True
+
+    b = store.db.execute("SELECT * FROM borrowers WHERE id=1").fetchone()
+    assert b["status"] == "pending"
+    assert b["attempts"] == 1
+    assert b["attempt_day"] == now.date().isoformat()
+
+    store.db.close()
+

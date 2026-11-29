@@ -376,22 +376,33 @@ class Store:
             canonical_calls.append((call['vendor_call_id'], started.astimezone(IST).isoformat(), call['outcome']))
             if not within_calling_window(started, cfg):
                 out_of_window += 1
-        if day and not call_dates:
-            call_dates.add(day)
-        if len(call_dates) <= 1:
-            primary_day = next(iter(call_dates)) if call_dates else day
+        covered_days = set(call_dates)
+        if evidence.get('days'):
+            for d in evidence['days']:
+                datetime.strptime(d, '%Y-%m-%d')
+                covered_days.add(d)
+        if evidence.get('covered_days'):
+            for d in evidence['covered_days']:
+                datetime.strptime(d, '%Y-%m-%d')
+                covered_days.add(d)
+        if day:
+            covered_days.add(day)
+            if not call_dates:
+                call_dates.add(day)
+        if len(covered_days) <= 1:
+            primary_day = next(iter(covered_days)) if covered_days else day
             action_tag = f'legacy:{primary_day}'
             payload = [1, cfg.lender_id, borrower_id, primary_day, sorted(canonical_calls)]
         else:
-            action_tag = f'legacy:{",".join(sorted(call_dates))}'
-            payload = [2, cfg.lender_id, borrower_id, sorted(call_dates), sorted(canonical_calls)]
+            action_tag = f'legacy:{",".join(sorted(covered_days))}'
+            payload = [2, cfg.lender_id, borrower_id, sorted(covered_days), sorted(canonical_calls)]
         digest = hashlib.sha256(json.dumps(payload, separators=(',', ':')).encode()).hexdigest()
         cap_exceeded = sum(max(0, count - cfg.max_attempts_per_day) for count in calls_by_day.values())
         violations = {
             'daily_attempt_cap_exceeded': cap_exceeded,
             'outside_calling_window': out_of_window,
         }
-        if any(d > now.astimezone(IST).date().isoformat() for d in call_dates):
+        if any(d > now.astimezone(IST).date().isoformat() for d in covered_days):
             raise ValueError("Vendor evidence cannot cover a future day")
         with self.transaction():
             recorded = self.db.execute("SELECT * FROM recovery_evidence WHERE reference=?", (reference,)).fetchone()
@@ -414,11 +425,11 @@ class Store:
                            for row in self.db.execute("SELECT started_at FROM call_attempts WHERE borrower_id=?",
                                                       (borrower_id,))}
             if legacy_days:
-                if len(call_dates) <= 1 and day and not evidence.get('multi_day') and not evidence.get('days'):
+                if len(covered_days) <= 1 and day and not evidence.get('multi_day') and not evidence.get('days') and not evidence.get('covered_days'):
                     if legacy_days != {day}:
                         raise ValueError("Evidence must cover the entire affected legacy calling day")
                 else:
-                    if not legacy_days.issubset(call_dates):
+                    if not legacy_days.issubset(covered_days):
                         raise ValueError("Evidence must cover all affected legacy calling days")
             outcomes = {c['outcome'] for c in calls}
             terminal = b['last_outcome'] if b['last_outcome'] in TERMINAL else None
@@ -432,8 +443,8 @@ class Store:
             if today_calls:
                 borrower_day = today_str
                 borrower_attempts = today_count
-            elif call_dates:
-                borrower_day = max(call_dates)
+            elif covered_days:
+                borrower_day = max(covered_days)
                 borrower_attempts = calls_by_day.get(borrower_day, 0)
             else:
                 borrower_day = day or today_str
