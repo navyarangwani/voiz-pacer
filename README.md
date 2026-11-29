@@ -1,5 +1,7 @@
 # VOIZ Campaign Pacer — Resilient Outbound Calling System
 
+[![CI Pipeline](https://github.com/navyarangwani/voiz-pacer/actions/workflows/ci.yml/badge.svg)](https://github.com/navyarangwani/voiz-pacer/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Interactive%20Deck-brightgreen?logo=googlechrome&logoColor=white)](https://navyarangwani.github.io/voiz-pacer/)
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.14-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![Tests](https://img.shields.io/badge/Pytest-92%2F92%20Passed-brightgreen?logo=pytest&logoColor=white)](tests/)
 [![AWS Region](https://img.shields.io/badge/AWS%20Region-ap--south--1%20(Mumbai)-orange?logo=amazon-aws&logoColor=white)](infra/)
@@ -29,7 +31,10 @@ Every architectural and distributed systems decision is formally documented with
 ---
 
 ## 🎥 Technical Demo Video & Presentation Materials
-- **Walkthrough Video (1080p MP4, 5m 58s):**(https://drive.google.com/file/d/1z4VXup8qsSQzV_sxEu2GYbRDYcbsun4H/view?usp=drive_link)) — Audiovisual walkthrough covering the incident diagnosis, code diffs, live terminal verification, and Little's Law scaling proof.
+- **Walkthrough Video (1080p MP4, 5m 58s):** [Google Drive Link](https://drive.google.com/file/d/1z4VXup8qsSQzV_sxEu2GYbRDYcbsun4H/view?usp=drive_link) · [Local MP4 File](VOIZ_Pacer_Demo_Walkthrough.mp4) — Audiovisual walkthrough covering the incident diagnosis, code diffs, live terminal verification, and Little's Law scaling proof.
+- **Live Interactive Presentation Deck (GitHub Pages):** [https://navyarangwani.github.io/voiz-pacer/](https://navyarangwani.github.io/voiz-pacer/) — Instant browser presentation deck with keyboard navigation (`Space` / `Arrows` / `F11`).
+- **Executive Presentation Deck (PowerPoint):** [`VOIZ_Pacer_INC-2411_Presentation.pptx`](VOIZ_Pacer_INC-2411_Presentation.pptx) — 16:9 widescreen slides with embedded speaker teleprompter notes.
+- **Offline Browser Deck:** [`tools/presentation.html`](tools/presentation.html)
 
 
 ---
