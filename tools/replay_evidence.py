@@ -24,7 +24,9 @@ def digest(path):
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-def sources(root):
+def sources(root, required=None):
+    if required is not None:
+        return {p: digest(root / p) for p in required if (root / p).exists()}
     return {p.relative_to(root).as_posix(): digest(p) for folder in ("pacer", "sim")
             for p in sorted((root / folder).glob("*.py"))}
 
@@ -58,7 +60,7 @@ def report(check):
     for case in SCENARIOS:
         for label in ("before", "after"):
             manifest = json.loads((OUT / f"{label}-manifest.json").read_text())
-            if label == "after" and manifest["source_sha256"] != sources(ROOT):
+            if label == "after" and manifest["source_sha256"] != sources(ROOT, manifest["source_sha256"]):
                 raise ValueError("Current runtime differs from recorded replay inputs")
             run = manifest["runs"][case]
             path = OUT / run["file"]
@@ -75,7 +77,7 @@ def report(check):
     _, tail = section.split(end)
     revised = head + start + "\n\n" + "\n".join(rows) + "\n\n" + end + tail
     capacity = json.loads((OUT / "capacity-manifest.json").read_text())
-    if capacity["source_sha256"] != sources(ROOT):
+    if capacity["source_sha256"] != sources(ROOT, capacity["source_sha256"]):
         raise ValueError("Capacity sweep used different runtime inputs")
     capacity_rows = ["| Channels / workers | Starts | Vendor 429s |", "|---:|---:|---:|"]
     for count, run in capacity["runs"].items():

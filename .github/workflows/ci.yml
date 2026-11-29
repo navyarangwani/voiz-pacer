@@ -26,7 +26,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Pytest Regression Suite (92 Tests)
+      - name: Run Pytest Regression Suite (107 Tests)
         run: |
           python -m pytest tests/ -v --tb=short
 
