@@ -37,7 +37,7 @@ jobs:
 
       - name: Run Pytest Regression Suite (92 Tests)
         run: |
-          python -m pytest -v --tb=short
+          python -m pytest tests/ -v --tb=short
 
       - name: Verify Cryptographic SHA-256 Evidence Manifests
         run: |
