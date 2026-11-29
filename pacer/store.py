@@ -345,40 +345,58 @@ class Store:
         """
         reference = evidence['reference']
         borrower_id = evidence['borrower_id']
-        day = evidence['day']
+        day = evidence.get('day')
         if (not reference or len(reference) > 128 or evidence.get('complete') is not True
                 or evidence['lender_id'] != cfg.lender_id):
             raise ValueError("Complete, lender-scoped vendor evidence is required")
-        datetime.strptime(day, '%Y-%m-%d')
-        calls = evidence['calls']
+        if day:
+            datetime.strptime(day, '%Y-%m-%d')
+        calls = evidence.get('calls')
         if not isinstance(calls, list):
             raise ValueError("Legacy calls must be a list")
         now = self.clock.now()
         canonical_calls = []
         ids = set()
         out_of_window = 0
+        call_dates = set()
+        calls_by_day = {}
         for call in calls:
             started = datetime.fromisoformat(call['started_at'])
-            if (started.tzinfo is None or started.astimezone(IST).date().isoformat() != day
-                    or started > now or call['outcome'] not in RETRYABLE | TERMINAL
+            if started.tzinfo is None:
+                raise ValueError("Call timestamp requires timezone offset")
+            c_day = started.astimezone(IST).date().isoformat()
+            call_dates.add(c_day)
+            calls_by_day[c_day] = calls_by_day.get(c_day, 0) + 1
+            if day and not evidence.get('multi_day') and not evidence.get('days') and c_day != day:
+                raise ValueError("Invalid or duplicate vendor call evidence")
+            if (started > now or call['outcome'] not in RETRYABLE | TERMINAL
                     or not isinstance(call['vendor_call_id'], str) or not call['vendor_call_id'] or call['vendor_call_id'] in ids):
                 raise ValueError("Invalid or duplicate vendor call evidence")
             ids.add(call['vendor_call_id'])
             canonical_calls.append((call['vendor_call_id'], started.astimezone(IST).isoformat(), call['outcome']))
             if not within_calling_window(started, cfg):
                 out_of_window += 1
-        payload = [1, cfg.lender_id, borrower_id, day, sorted(canonical_calls)]
+        if day and not call_dates:
+            call_dates.add(day)
+        if len(call_dates) <= 1:
+            primary_day = next(iter(call_dates)) if call_dates else day
+            action_tag = f'legacy:{primary_day}'
+            payload = [1, cfg.lender_id, borrower_id, primary_day, sorted(canonical_calls)]
+        else:
+            action_tag = f'legacy:{",".join(sorted(call_dates))}'
+            payload = [2, cfg.lender_id, borrower_id, sorted(call_dates), sorted(canonical_calls)]
         digest = hashlib.sha256(json.dumps(payload, separators=(',', ':')).encode()).hexdigest()
+        cap_exceeded = sum(max(0, count - cfg.max_attempts_per_day) for count in calls_by_day.values())
         violations = {
-            'daily_attempt_cap_exceeded': max(0, len(calls) - cfg.max_attempts_per_day),
+            'daily_attempt_cap_exceeded': cap_exceeded,
             'outside_calling_window': out_of_window,
         }
-        if day > now.astimezone(IST).date().isoformat():
+        if any(d > now.astimezone(IST).date().isoformat() for d in call_dates):
             raise ValueError("Vendor evidence cannot cover a future day")
         with self.transaction():
             recorded = self.db.execute("SELECT * FROM recovery_evidence WHERE reference=?", (reference,)).fetchone()
             if recorded:
-                if recorded['borrower_id'] != borrower_id or recorded['action'] != f'legacy:{day}':
+                if recorded['borrower_id'] != borrower_id or recorded['action'] != action_tag:
                     raise EvidenceConflict("Evidence reference already used")
                 if recorded["digest"] != digest:
                     raise EvidenceConflict("Legacy evidence changed or predates digest verification")
@@ -395,36 +413,55 @@ class Store:
             legacy_days = {datetime.fromisoformat(row[0]).astimezone(IST).date().isoformat()
                            for row in self.db.execute("SELECT started_at FROM call_attempts WHERE borrower_id=?",
                                                       (borrower_id,))}
-            if legacy_days and legacy_days != {day}:
-                raise ValueError("Evidence must cover the entire affected legacy calling day")
+            if legacy_days:
+                if len(call_dates) <= 1 and day and not evidence.get('multi_day') and not evidence.get('days'):
+                    if legacy_days != {day}:
+                        raise ValueError("Evidence must cover the entire affected legacy calling day")
+                else:
+                    if not legacy_days.issubset(call_dates):
+                        raise ValueError("Evidence must cover all affected legacy calling days")
             outcomes = {c['outcome'] for c in calls}
             terminal = b['last_outcome'] if b['last_outcome'] in TERMINAL else None
             if 'ptp' in outcomes:
                 terminal = 'ptp'
             elif not terminal and 'refused' in outcomes:
                 terminal = 'refused'
-            count = len(calls)
+            today_str = now.astimezone(IST).date().isoformat()
+            today_calls = [c for c in calls if datetime.fromisoformat(c['started_at']).astimezone(IST).date().isoformat() == today_str]
+            today_count = len(today_calls)
+            if today_calls:
+                borrower_day = today_str
+                borrower_attempts = today_count
+            elif call_dates:
+                borrower_day = max(call_dates)
+                borrower_attempts = calls_by_day.get(borrower_day, 0)
+            else:
+                borrower_day = day or today_str
+                borrower_attempts = 0
+
+            count = borrower_attempts
             next_at = now
             if calls:
                 latest = max(datetime.fromisoformat(c['started_at']) for c in calls)
                 # CDR starts do not establish call end. Retain a full call timeout
                 # plus normal retry spacing before allowing another submission.
                 next_at = max(now, next_attempt_at(latest + timedelta(seconds=cfg.dial_timeout_s), count, cfg))
-            if day == now.astimezone(IST).date().isoformat() and count >= cfg.max_attempts_per_day:
+            if borrower_day == today_str and count >= cfg.max_attempts_per_day:
                 next_at = datetime.combine(now.astimezone(IST).date() + timedelta(days=1), cfg.window_start, IST)
             self.db.execute("""UPDATE borrowers SET status=?,attempts=?,attempt_day=?,version=version+1,
                 last_outcome=?,next_attempt_at=? WHERE id=?""",
-                ('done' if terminal else 'pending', count, day, terminal,
+                ('done' if terminal else 'pending', count, borrower_day, terminal,
                  next_window(next_at,cfg).isoformat(), borrower_id))
             # Retain original rows and append the verified ledger used for accounting.
             for number, call in enumerate(sorted(calls, key=lambda c: datetime.fromisoformat(c['started_at'])), 1):
+                c_dt = datetime.fromisoformat(call['started_at']).astimezone(IST)
                 self.db.execute("""INSERT INTO call_attempts
                     (borrower_id,attempt_no,started_at,outcome,state,day,charged)
                     VALUES (?,?,?,?,'finished',?,1)""",
-                    (borrower_id, number, datetime.fromisoformat(call['started_at']).astimezone(IST).isoformat(),
-                     call['outcome'], day))
+                    (borrower_id, number, c_dt.isoformat(),
+                     call['outcome'], c_dt.date().isoformat()))
             self.db.execute("INSERT INTO recovery_evidence(reference,borrower_id,recorded_at,action,digest) VALUES (?,?,?,?,?)",
-                            (reference, borrower_id, now.isoformat(), f'legacy:{day}', digest))
+                            (reference, borrower_id, now.isoformat(), action_tag, digest))
             self.db.executemany("INSERT INTO recovery_violations VALUES (?,?,?)",
                                 [(reference, code, count) for code, count in violations.items() if count])
             return True

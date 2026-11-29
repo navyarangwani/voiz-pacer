@@ -119,24 +119,42 @@ def test_reaper_holds_submitting_and_releases_channel():
     asyncio.run(run())
 
 
-def test_reaper_preserves_channel_when_configured():
+def test_reaper_conservative_default_blocks_second_call_until_reconciled():
     async def run():
         clock, cfg, store, queue, vendor, slots, dispatcher = setup()
-        reaper = LeaseReaper(store, clock, cfg, release_orphaned_channels=False)
+        # Single-channel trunk
+        cfg.max_concurrency = 1
+        reaper = LeaseReaper(store, clock, cfg)  # Conservative by default
 
-        claim = await store.claim_due_attempt(QueueItem(1, clock.now()), cfg)
-        await store.begin_submission(claim, cfg)
+        claim1 = await store.claim_due_attempt(QueueItem(1, clock.now()), cfg)
+        admitted, _ = await store.begin_submission(claim1, cfg)
+        assert admitted is True
 
+        # Advance past timeout
         clock.at += timedelta(seconds=cfg.dial_timeout_s + cfg.claim_lease_s + 1)
 
-        # Sweep with release_channels=False
+        # Conservative sweep preserves channel_held=1
         stats = reaper.sweep(lender_id=cfg.lender_id)
         assert stats.held_for_review == 1
         assert stats.channels_released == 0
+        assert stats.unresolved_held_channels == 1
+        assert stats.oldest_unresolved_seconds > 0
 
-        # channel_held preserved as 1
-        attempt = store.attempts_snapshot()[-1]
-        assert attempt["channel_held"] == 1
+        # Attempting second call on 1-channel trunk MUST be blocked!
+        claim2 = await store.claim_due_attempt(QueueItem(2, clock.now(), lender_id="LENDER_B"), PacerConfig(lender_id="LENDER_B", max_concurrency=1))
+        # Claim may succeed, but trunk submission admission must be blocked
+        admitted2, wait = await store.begin_submission(claim2, PacerConfig(lender_id="LENDER_B", max_concurrency=1))
+        assert admitted2 is False
+        assert wait > 0
+
+        # Now operator reconciles claim1 via carrier CDR
+        assert await store.reconcile_attempt(claim1, "not_placed", "CDR-CONSERVATIVE-001", cfg)
+        assert store.attempts_snapshot()[0]["channel_held"] == 0
+
+        # Now second call can be admitted
+        clock.at += timedelta(seconds=wait + 1)
+        admitted2_retry, _ = await store.begin_submission(claim2, PacerConfig(lender_id="LENDER_B", max_concurrency=1))
+        assert admitted2_retry is True
     asyncio.run(run())
 
 

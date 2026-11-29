@@ -27,6 +27,8 @@ class ReaperStats:
     reclaimed_reservations: int = 0
     held_for_review: int = 0
     channels_released: int = 0
+    unresolved_held_channels: int = 0
+    oldest_unresolved_seconds: float = 0.0
     total_scanned: int = 0
     duration_ms: float = 0.0
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
@@ -36,6 +38,8 @@ class ReaperStats:
             "reclaimed_reservations": self.reclaimed_reservations,
             "held_for_review": self.held_for_review,
             "channels_released": self.channels_released,
+            "unresolved_held_channels": self.unresolved_held_channels,
+            "oldest_unresolved_seconds": round(self.oldest_unresolved_seconds, 1),
             "total_scanned": self.total_scanned,
             "duration_ms": round(self.duration_ms, 2),
             "timestamp": self.timestamp,
@@ -66,7 +70,7 @@ class LeaseReaper:
         cfg: Optional[PacerConfig] = None,
         *,
         sweep_interval_s: float = 5.0,
-        release_orphaned_channels: bool = True,
+        release_orphaned_channels: bool = False,
     ) -> None:
         self.store = store
         self.clock = clock
@@ -165,6 +169,19 @@ class LeaseReaper:
                     stats.held_for_review += 1
                     if channel_held == 1 and should_release:
                         stats.channels_released += 1
+
+            # Telemetry for unresolved held channels
+            unresolved = self.store.db.execute(
+                """SELECT count(*), MIN(started_at) FROM call_attempts
+                   WHERE state = 'unknown' AND channel_held = 1"""
+            ).fetchone()
+            stats.unresolved_held_channels = unresolved[0] if unresolved else 0
+            if unresolved and unresolved[1]:
+                try:
+                    oldest_dt = datetime.fromisoformat(unresolved[1])
+                    stats.oldest_unresolved_seconds = max(0.0, (now_dt - oldest_dt).total_seconds())
+                except Exception:
+                    pass
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
         stats.duration_ms = elapsed_ms

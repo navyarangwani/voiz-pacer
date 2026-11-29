@@ -438,3 +438,55 @@ def test_equivalent_legacy_exports_and_operator_conflict(tmp_path):
                              "--store", str(path), "--evidence", str(payload)],
                             capture_output=True, text=True)
     assert result.returncode == 3 and "Evidence conflict" in result.stderr
+
+
+def test_reconcile_legacy_multi_day_with_prior_ptp_and_idempotency(tmp_path):
+    path = tmp_path / "multi_legacy.sqlite"
+    clock, cfg, store, *_ = setup(path)
+    now = clock.now()
+    yesterday = now - timedelta(days=1)
+    
+    # Simulate legacy borrower with attempts recorded across multiple days
+    with store.transaction():
+        store.db.execute("UPDATE borrowers SET status='review', attempts=2 WHERE id=1")
+        store.db.execute("INSERT INTO call_attempts(borrower_id, attempt_no, started_at, state) VALUES (1, 1, ?, 'legacy')",
+                         (yesterday.isoformat(),))
+        store.db.execute("INSERT INTO call_attempts(borrower_id, attempt_no, started_at, state) VALUES (1, 2, ?, 'legacy')",
+                         (now.isoformat(),))
+    
+    store.set_paused(cfg.lender_id, True)
+
+    # Multi-day carrier ledger covering both days, with a PTP on day 1
+    calls = [
+        dict(vendor_call_id="call-day1", started_at=yesterday.isoformat(), outcome="ptp"),
+        dict(vendor_call_id="call-day2", started_at=now.isoformat(), outcome="busy"),
+    ]
+    evidence = dict(
+        reference="multi-day-cdr-001",
+        borrower_id=1,
+        complete=True,
+        lender_id=cfg.lender_id,
+        multi_day=True,
+        calls=calls,
+    )
+
+    # First ingestion succeeds atomically
+    assert store.reconcile_legacy(evidence, cfg) is True
+
+    # Borrower status must reflect terminal PTP even though day 2 had busy
+    b = store.db.execute("SELECT * FROM borrowers WHERE id=1").fetchone()
+    assert b["status"] == "done"
+    assert b["last_outcome"] == "ptp"
+    # Today's attempt count should be 1 (from day 2), not 2
+    assert b["attempts"] == 1
+    assert b["attempt_day"] == now.date().isoformat()
+
+    # Replay of identical evidence is idempotent (returns False)
+    assert store.reconcile_legacy(evidence, cfg) is False
+
+    # Conflicting evidence under same reference raises EvidenceConflict
+    conflicting = dict(evidence, calls=[dict(calls[0], outcome="refused"), calls[1]])
+    with pytest.raises(EvidenceConflict):
+        store.reconcile_legacy(conflicting, cfg)
+
+    store.db.close()
