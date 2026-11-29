@@ -6,10 +6,25 @@
 [![Compliance](https://img.shields.io/badge/Compliance-RBI%2008%3A00--19%3A00%20IST%20%7C%20DPDP%202023-emerald)](pacer/compliance.py)
 [![Infrastructure](https://img.shields.io/badge/Terraform-Validated%20(ap--south--1)-623CE4?logo=terraform&logoColor=white)](infra/main.tf)
 [![Security](https://img.shields.io/badge/Container-Non--Root%20(UID%2010001)-success?logo=docker&logoColor=white)](Dockerfile)
+[![Architecture](https://img.shields.io/badge/Architecture-ADR--001%20to%20004-purple?logo=gitbook&logoColor=white)](docs/adr/)
 
 The **VOIZ Campaign Pacer** is an enterprise-grade outbound debt collection pacing engine developed for AI voice agents (Predixion AI). It sits between lender borrower databases (credit books) and external telephony SIP trunks, strictly controlling **who gets called, when, and how fast**.
 
-This repository contains the complete root-cause analysis (RCA), production code remediation, hardened Terraform cloud infrastructure, and cryptographically verified simulation benchmarks for **INC-2411 (SEV-1)**.
+This repository contains the complete root-cause analysis (RCA), production code remediation, hardened Terraform cloud infrastructure, formal [Architecture Decision Records](docs/adr/), and cryptographically verified simulation benchmarks for **INC-2411 (SEV-1)**.
+
+---
+
+## 🏛️ Architecture Decision Records (ADRs)
+Every architectural and distributed systems decision is formally documented with Mermaid diagrams, failure mode analyses, and quantitative trade-off matrices in [**`docs/adr/`**](docs/adr/):
+
+| Record | Architectural Decision | Key Invariant & Technical Trade-off | Status |
+| :--- | :--- | :--- | :--- |
+| [**ADR-001**](docs/adr/ADR-001-relational-cas-vs-redis-redlock.md) | **Relational CAS Versioning vs. Redis Redlock** | Eliminates split-brain races on 10m calls; enforces absorbing terminal state for Promise-to-Pay (PTP). | `Accepted` |
+| [**ADR-002**](docs/adr/ADR-002-trunk-capacity-littles-law-vs-cpu-autoscaling.md) | **Trunk Bounds (Little's Law) vs. CPU Autoscaling** | Disproves horizontal autoscaling on fixed 40-ch trunks ($L = \lambda W$); unlocks +7.5% capacity via ring timeout tuning. | `Accepted` |
+| [**ADR-003**](docs/adr/ADR-003-sqs-extended-visibility-vs-fifo-deduplication.md) | **Extended SQS Visibility (720s) vs. SQS FIFO Dedup** | Prevents in-flight redelivery during 10m calls; overcomes SQS FIFO 5-minute sliding window expiration. | `Accepted` |
+| [**ADR-004**](docs/adr/ADR-004-two-phase-calling-window-guard.md) | **Two-Phase Window Guard with 5s Setup Buffer** | Enforces strict `< 19:00:00 IST` for RBI compliance; eliminates queue latency trap with 5s pre-dial margin. | `Accepted` |
+
+---
 
 ---
 

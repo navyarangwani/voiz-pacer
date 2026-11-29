@@ -88,7 +88,13 @@ Line references below identify the **original assessment** codebase from 24-Nove
 
 ## 4. Engineering Decisions & Architectural Trade-Off Analysis
 
-Every architectural modification was evaluated against alternative patterns. Below is the decision framework justifying the production design:
+Every architectural modification was evaluated against alternative patterns and formally documented in our [**Architecture Decision Records (ADRs)**](docs/adr/README.md). Below is the executive decision framework justifying the production design:
+
+> 📘 **Full ADR Specifications:**
+> * [**ADR-001: Relational CAS Versioning vs. Redis Redlock**](docs/adr/ADR-001-relational-cas-vs-redis-redlock.md)
+> * [**ADR-002: Trunk Capacity Bounds via Little's Law ($L = \lambda W$) vs. CPU Autoscaling**](docs/adr/ADR-002-trunk-capacity-littles-law-vs-cpu-autoscaling.md)
+> * [**ADR-003: Extended SQS Visibility (720s) vs. SQS FIFO Deduplication ID**](docs/adr/ADR-003-sqs-extended-visibility-vs-fifo-deduplication.md)
+> * [**ADR-004: Two-Phase Calling Window Guard with 5s Setup Buffer**](docs/adr/ADR-004-two-phase-calling-window-guard.md)
 
 ```
                             ATOMIC BORROWER DISPATCH WORKFLOW
